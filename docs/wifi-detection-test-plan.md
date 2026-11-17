@@ -31,6 +31,26 @@ The new policy tests cover missing Wi-Fi, capability arrival, waiting/portal/onl
 9. Rotate, background/resume, leave for a portal, deny permissions, and reconnect during a manual check. No stale positive result, callback leak, repeated settings prompt, or crash is acceptable.
 10. Check the main button and status on narrow and foldable screens, large text, and work-managed devices. Open/close the diagnostics section repeatedly.
 
+## Field report and proposed airplane-mode guidance (2026-11-16)
+
+Status: project notes only; the proposed flow below is not implemented or device-validated.
+
+Lonnie reported that FlightConnect worked again on an Alaska flight using the new Starlink Wi-Fi. Before connecting, the page opened by the app instructed him to enable airplane mode; connection worked after doing so. He observed the same requirement on his personal Samsung Fold and work Samsung S26+. This is a report from that flight and those two phones, not a verified requirement for every Alaska aircraft, Starlink installation, or airline.
+
+### Proposed next-beta flow
+
+- Add an **Airplane mode settings** action when the traveler needs this guidance. The action opens Android's airplane-mode settings (`Settings.ACTION_AIRPLANE_MODE_SETTINGS`); the traveler turns airplane mode on. Do not label it as a one-tap toggle or claim the app enabled it.
+- On return to FlightConnect, check Wi-Fi state. If Wi-Fi is off, guide the traveler to turn it back on using the Wi-Fi panel/settings. Do not silently toggle radios or repeatedly open settings.
+- Once Wi-Fi is enabled, resume the existing discovery and Connect/Open Wi-Fi site flow. Continue distinguishing “connected to aircraft Wi-Fi” from “internet service available”; joining a network alone does not prove internet access.
+- Preserve the existing high-importance pop-up notifications, notification actions, permission flow, and direct portal path. These notifications remain a key product requirement.
+- Handle unavailable or work-policy-restricted settings gracefully with clear manual instructions. Do not assume an Internet/Wi-Fi panel also exposes an airplane-mode control.
+
+### Acceptance checks before release
+
+Test on both the Samsung Fold and work Samsung S26+, including airplane mode initially off, Wi-Fi turned off by enabling airplane mode, Wi-Fi remaining enabled, return from settings, portal login, and successful reconnection. Confirm settings restrictions on the work phone, no repeated prompts, accurate internet status, and unchanged pop-up notification behavior. Repeat onboard when possible; record airline/network and results without generalizing this report into a universal requirement.
+
+Android reference: https://developer.android.com/reference/android/provider/Settings#ACTION_AIRPLANE_MODE_SETTINGS
+
 ## Primary references
 
 - Android network state and callback behavior: https://developer.android.com/develop/connectivity/network-ops/reading-network-state
