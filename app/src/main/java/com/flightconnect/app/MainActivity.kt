@@ -11,7 +11,6 @@ import android.content.Context
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
-import android.net.wifi.WifiNetworkSuggestion
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -313,16 +312,6 @@ class MainActivity : ComponentActivity() {
                 .distinct()
         } catch (_: SecurityException) { emptyList() }
     }
-    private fun suggestNetwork(ssid: String): String {
-        if (android.os.Build.VERSION.SDK_INT < 29) return "Use Wi-Fi settings to join $ssid."
-        return try {
-            val suggestion = WifiNetworkSuggestion.Builder().setSsid(ssid).build()
-            val result = wm.addNetworkSuggestions(listOf(suggestion))
-            if (result == WifiManager.STATUS_NETWORK_SUGGESTIONS_SUCCESS)
-                "Requested Android to consider $ssid. Approve the system prompt if shown; connection is not guaranteed."
-            else "Android rejected suggestion ($result). Open Wi-Fi settings and select $ssid."
-        } catch (e: Exception) { "Connection request failed: ${e.javaClass.simpleName}" }
-    }
     private fun diagnosis(): String =
         "${connectionStatus.title()}\n${connectionStatus.detail()}\n$defaultRoute"
 
@@ -462,10 +451,8 @@ class MainActivity : ComponentActivity() {
                             }
                             when (action.kind) {
                                 ConnectionActionKind.CONNECT -> {
-                                    if (Build.VERSION.SDK_INT < 29) {
-                                        startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                                        status = "Select ${action.ssid} in Wi-Fi settings. FlightConnect will detect it when you return."
-                                    } else status = suggestNetwork(action.ssid!!)
+                                    status = "Select ${action.ssid} in Wi-Fi settings, then return here to open the airline Wi-Fi site."
+                                    openRadioSettings(Settings.ACTION_WIFI_SETTINGS)
                                     notificationSsid = null
                                 }
                                 ConnectionActionKind.OPEN_PORTAL -> {
@@ -478,7 +465,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             record(status)
-                        }, enabled = !setupInteractionInProgress, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                             Text(if (!wifiEnabled) "Turn on Wi-Fi to connect" else action.label)
                         }
                         }
@@ -500,7 +487,7 @@ class MainActivity : ComponentActivity() {
                         TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
                             Text(if (showDiagnostics) "Hide connection details" else "Connection details and help")
                         }
-                        Text("FlightConnect 1.1", style = MaterialTheme.typography.labelSmall,
+                        Text("FlightConnect 1.2", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (showDiagnostics) {
                         Text(autoStatus)
@@ -534,7 +521,7 @@ class MainActivity : ComponentActivity() {
                             startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)); record("Opened network settings")
                         }, modifier = Modifier.fillMaxWidth()) { Text("Open Network Settings") }
                         OutlinedButton(onClick = {
-                            val report = "FlightConnect 1.1\n" + history.joinToString("\n---\n")
+                            val report = "FlightConnect 1.2\n" + history.joinToString("\n---\n")
                             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"; putExtra(Intent.EXTRA_TEXT, report)
                             }, "Share diagnostics"))
