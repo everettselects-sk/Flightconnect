@@ -46,6 +46,8 @@ class MainActivity : ComponentActivity() {
     private enum class PermissionRequest { LOCATION, NOTIFICATIONS }
 
     private val setupPreferences by lazy { getSharedPreferences("startup_permissions", MODE_PRIVATE) }
+    private var airplaneModeOn by mutableStateOf(false)
+    private var wifiEnabled by mutableStateOf(false)
     private var connectionStatus by mutableStateOf(WifiServiceStatus.CHECKING)
     private var connectedSsid by mutableStateOf<String?>(null)
     private var notificationSsid by mutableStateOf<String?>(null)
@@ -107,7 +109,23 @@ class MainActivity : ComponentActivity() {
 
     private fun discoveryAvailable(): Boolean = hasPreciseLocation() && deviceLocationEnabled()
 
+    private fun refreshRadioState() {
+        airplaneModeOn = Settings.Global.getInt(contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
+        wifiEnabled = wm.isWifiEnabled
+    }
+
+    private fun openRadioSettings(action: String) {
+        try {
+            startActivity(Intent(action))
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(this, "Open phone Settings to change airplane mode or Wi-Fi, then return here.", android.widget.Toast.LENGTH_LONG).show()
+        } catch (_: SecurityException) {
+            android.widget.Toast.makeText(this, "Your device policy restricts these settings. Use your phone's Quick Settings if available.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun refreshScanResults(scanAccepted: Boolean? = null) {
+        refreshRadioState()
         val access = discoveryAvailable()
         if (identityAccess != access) {
             identityAccess = access
@@ -223,6 +241,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        refreshRadioState()
         connectionStatus = WifiServiceStatus.CHECKING
         connectedSsid = null
         identityAccess = discoveryAvailable()
@@ -231,6 +250,7 @@ class MainActivity : ComponentActivity() {
             addAction(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
             addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
             addAction(LocationManager.MODE_CHANGED_ACTION)
+            addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
@@ -361,7 +381,7 @@ class MainActivity : ComponentActivity() {
                 outline = Color(0xFF687088)
             )
             MaterialTheme(colorScheme = flightColors) {
-                var status by remember { mutableStateOf("Connection status updates automatically above. Run a Wi-Fi-only check for a manual test.") }
+                var status by remember { mutableStateOf("") }
                 var showDiagnostics by remember { mutableStateOf(false) }
                 setupDialog?.let { dialog ->
                     val dismiss = {
@@ -412,9 +432,34 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("FlightConnect", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.secondary)
-                        Text("Beta 0.9 • Automatic Wi-Fi detection")
+                        Text("Your onboard Wi-Fi companion", style = MaterialTheme.typography.bodyLarge)
+                        Text(if (!airplaneModeOn) "Start with airplane mode" else if (!wifiEnabled) "Next, turn Wi-Fi back on" else "Ready to connect",
+                            style = MaterialTheme.typography.titleLarge)
+                        Text(if (!airplaneModeOn) "Tap below, enable airplane mode in phone settings, then return here."
+                            else if (!wifiEnabled) "Keep airplane mode on and enable Wi-Fi to find your aircraft network."
+                            else "Join the aircraft network, then open its Wi-Fi site to sign in.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        Button(
+                            onClick = { openRadioSettings(Settings.ACTION_AIRPLANE_MODE_SETTINGS) },
+                            enabled = !airplaneModeOn,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                disabledContainerColor = Color(0xFF343A49),
+                                disabledContentColor = Color(0xFFD6D3E2)),
+                        ) {
+                            Checkbox(checked = airplaneModeOn, onCheckedChange = null, enabled = false,
+                                colors = CheckboxDefaults.colors(disabledCheckedColor = Color(0xFFD6D3E2),
+                                    disabledUncheckedColor = Color.White, checkmarkColor = Color(0xFF343A49)))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (airplaneModeOn) "Airplane mode connected" else "Turn on airplane mode")
+                        }
                         val action = connectionAction(connectionStatus, connectedSsid, discovered, notificationSsid)
+                        if (airplaneModeOn) {
                         Button(onClick = {
+                            if (!wifiEnabled) {
+                                openRadioSettings(Settings.ACTION_WIFI_SETTINGS)
+                                return@Button
+                            }
                             when (action.kind) {
                                 ConnectionActionKind.CONNECT -> {
                                     if (Build.VERSION.SDK_INT < 29) {
@@ -433,8 +478,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             record(status)
-                        }, enabled = !setupInteractionInProgress, modifier = Modifier.fillMaxWidth()) {
-                            Text(action.label)
+                        }, enabled = !setupInteractionInProgress, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                            Text(if (!wifiEnabled) "Turn on Wi-Fi to connect" else action.label)
+                        }
                         }
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -442,24 +488,26 @@ class MainActivity : ComponentActivity() {
                                 Text(connectionStatus.title(), style = MaterialTheme.typography.titleLarge,
                                     color = if (connectionStatus == WifiServiceStatus.ONLINE)
                                         MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
-                                Text(connectionStatus.detail())
-                                Text(defaultRoute, style = MaterialTheme.typography.bodySmall)
-                                Text("Tracks the current Wi-Fi connection, not a nearby network name.",
-                                    style = MaterialTheme.typography.bodySmall)
+                                Text(when (connectionStatus) {
+                                    WifiServiceStatus.ONLINE -> "You're online. Enjoy your flight."
+                                    WifiServiceStatus.DISCONNECTED -> "Select the aircraft network to get started."
+                                    WifiServiceStatus.SIGN_IN_REQUIRED -> "Open the Wi-Fi site above to finish signing in."
+                                    else -> "Your connection status updates automatically."
+                                })
                             }
                         }
-                        Text(autoStatus)
-                        Text(status)
-                        if (connectedSsid != null && detectAirline(connectedSsid) == null) {
-                            Text("Airline not identified from this network name. Android's sign-in or Wi-Fi settings is available without choosing an airline.",
-                                style = MaterialTheme.typography.bodySmall)
-                        }
-                        Text("Network names help choose a site but do not verify the network's owner. Follow the crew's Wi-Fi instructions.",
-                            style = MaterialTheme.typography.bodySmall)
+                        if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium)
                         TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
                             Text(if (showDiagnostics) "Hide connection details" else "Connection details and help")
                         }
+                        Text("FlightConnect 1.1", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (showDiagnostics) {
+                        Text(autoStatus)
+                        Text(connectionStatus.detail())
+                        Text(defaultRoute, style = MaterialTheme.typography.bodySmall)
+                        Text("Network names help choose a site but do not verify its owner. Follow the crew's Wi-Fi instructions.",
+                            style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = { retryDiscovery() }, enabled = !setupInteractionInProgress,
                             modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
                         Text("Recovery is guided; Android does not permit silent hardware resets.", style = MaterialTheme.typography.bodySmall)
@@ -486,7 +534,7 @@ class MainActivity : ComponentActivity() {
                             startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)); record("Opened network settings")
                         }, modifier = Modifier.fillMaxWidth()) { Text("Open Network Settings") }
                         OutlinedButton(onClick = {
-                            val report = "FlightConnect Beta 0.9\n" + history.joinToString("\n---\n")
+                            val report = "FlightConnect 1.1\n" + history.joinToString("\n---\n")
                             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"; putExtra(Intent.EXTRA_TEXT, report)
                             }, "Share diagnostics"))
