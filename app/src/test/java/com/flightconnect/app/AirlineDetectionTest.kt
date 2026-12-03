@@ -26,7 +26,7 @@ class AirlineDetectionTest {
         }
     }
     @Test fun `connected airline wins over nearby different airline`() {
-        val action = connectionAction(WifiServiceStatus.ONLINE, "DeltaWiFi.com", listOf(alaska), alaska)
+        val action = connectionAction(WifiServiceStatus.WAITING_FOR_INTERNET, "DeltaWiFi.com", listOf(alaska), alaska)
         assertEquals(ConnectionActionKind.OPEN_PORTAL, action.kind)
         assertEquals("Delta", action.portal?.name)
     }

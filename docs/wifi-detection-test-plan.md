@@ -60,3 +60,19 @@ Android reference: https://developer.android.com/reference/android/provider/Sett
 - Delta network name and portal: https://www.delta.com/us/en/onboard/inflight-entertainment/onboard-wifi
 - American network names: https://entertainment.aa.com/en/how-to-connect
 - Southwest network and portal: https://mobile.southwest.com/inflight-entertainment-portal/
+
+## TravelConnect 1.4: two independent controls
+
+- Airplane mode off: Connect remains visible, even while an airline is detected. Onboard, follow crew instructions; use the separate Airplane mode button if needed. If airplane mode turns Wi-Fi off, Connect still opens Wi-Fi settings.
+- Alaska: while not joined, Connect opens Android Wi-Fi settings. After joining the exact aircraft network, reopen TravelConnect and tap the airline website button. If no browser handler is available, use Android's sign-in or Wi-Fi settings.
+- Marriott/Westin, Hilton, and an unrecognized guest network: select the network in Android Wi-Fi settings, then follow Android's system sign-in prompt if needed. A network name is only a label, not proof of ownership. No hotel URL is guessed. Check Wi-Fi-specific validation rather than falling back to mobile data.
+- Multi-network, unavailable identity, or disabled Wi-Fi: verify the generic Connect control still opens Android Wi-Fi settings. Never open a nearby airline's page while joined to another network.
+- Keep a working legacy install on a separate handset. The private 1.4 APK can update private 1.0/1.3, not builds with another signer.
+
+## TravelConnect 1.5: current acceptance criteria (supersedes the 1.4 picker flow)
+
+- Recognized unjoined airline/hotel: Connect submits that exact fresh network as an Android suggestion. No full Settings list on the normal path; allow Android's approval dialog. Show pending until exact association, with an explicit Settings fallback after rejection/timeout.
+- Hotel names outside the brand hints: Choose a network inside TravelConnect, then use the same join flow. Confirm the name against the hotel's instructions. Credential-protected networks explicitly offer phone settings; do not send them as open networks.
+- Already authenticated Wi-Fi: report online, do not force another sign-in. Airline portals must not open while on a different network, or only because cellular works.
+- Airplane Mode remains a smaller optional shortcut. Help holds diagnostics. Check readability, scrolling and touch targets on Fold and S26+.
+- Private-key signing and real handset update checks are required before distribution. CI's unsigned artifacts are for signing, not installation.
