@@ -18,6 +18,7 @@ import android.location.LocationManager
 import android.net.Network
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,10 +31,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,6 +52,10 @@ class MainActivity : ComponentActivity() {
     private var connectionStatus by mutableStateOf(WifiServiceStatus.CHECKING)
     private var connectedSsid by mutableStateOf<String?>(null)
     private var notificationSsid by mutableStateOf<String?>(null)
+    private var pendingJoin by mutableStateOf<String?>(null)
+    private var joinDeadline = 0L
+    private var joinFallback by mutableStateOf(false)
+    private val portalSession by lazy { PortalSession(this) }
     private var identityAccess = false
     private var defaultRoute by mutableStateOf("Default route: checking…")
     private val connectionMonitor by lazy {
@@ -113,14 +119,26 @@ class MainActivity : ComponentActivity() {
         wifiEnabled = wm.isWifiEnabled
     }
 
-    private fun openRadioSettings(action: String) {
-        try {
-            startActivity(Intent(action))
-        } catch (_: android.content.ActivityNotFoundException) {
-            android.widget.Toast.makeText(this, "Open phone Settings to change airplane mode or Wi-Fi, then return here.", android.widget.Toast.LENGTH_LONG).show()
-        } catch (_: SecurityException) {
-            android.widget.Toast.makeText(this, "Your device policy restricts these settings. Use your phone's Quick Settings if available.", android.widget.Toast.LENGTH_LONG).show()
+    private fun openFirstAvailable(vararg intents: Intent): Boolean {
+        for (intent in intents) {
+            try {
+                startActivity(intent)
+                return true
+            } catch (_: android.content.ActivityNotFoundException) {
+                // Try the next Android settings screen when a device does not expose this one.
+            } catch (_: SecurityException) {
+                // A managed phone can restrict one or more settings screens.
+            }
         }
+        return false
+    }
+
+    private fun openRadioSettings(action: String) {
+        val opened = if (action == Settings.ACTION_WIFI_SETTINGS)
+            openFirstAvailable(Intent(action), Intent(Settings.ACTION_WIRELESS_SETTINGS))
+        else openFirstAvailable(Intent(action))
+        if (!opened) android.widget.Toast.makeText(this,
+            "Open Wi-Fi or Airplane mode from your phone’s Quick Settings.", android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun refreshScanResults(scanAccepted: Boolean? = null) {
@@ -140,19 +158,19 @@ class MainActivity : ComponentActivity() {
             !deviceLocationEnabled() -> {
                 discoveryStarted = false
                 discovered = emptyList()
-                autoStatus = "Device Location is off. Turn it on to discover airline Wi-Fi."
+                autoStatus = "Device Location is off. Turn it on to discover travel Wi-Fi."
             }
             !wm.isWifiEnabled -> {
                 discovered = emptyList()
-                autoStatus = "Wi-Fi is off. Turn it on in Wi-Fi settings to discover airline networks."
+                autoStatus = "Wi-Fi is off. Turn it on in Wi-Fi settings to discover travel networks."
             }
             else -> {
-                discovered = scanAirlines()
+                discovered = scanTravelNetworks()
                 discovered.firstOrNull()?.let(::notifyFound)
                 autoStatus = when {
                     discovered.isNotEmpty() -> "Nearby Wi-Fi: " + discovered.joinToString()
                     scanAccepted == false -> "Android did not start a new scan. Using available results; wait a moment and retry."
-                    else -> "Searching for airline Wi-Fi…"
+                    else -> "Searching for travel Wi-Fi…"
                 }
             }
         }
@@ -268,6 +286,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pendingJoin", pendingJoin)
+        outState.putLong("joinDeadline", joinDeadline)
+        outState.putBoolean("joinFallback", joinFallback)
         outState.putBoolean("locationAttempted", locationAttempted)
         outState.putBoolean("locationSettingsOffered", locationSettingsOffered)
         outState.putBoolean("settingsInFlight", settingsInFlight)
@@ -282,7 +303,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel("wifi_ready", "Airline Wi-Fi found", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel("wifi_ready", "Travel Wi-Fi found", NotificationManager.IMPORTANCE_HIGH))
         val intent = Intent(this, MainActivity::class.java).apply {
             putExtra("connect_ssid", ssid)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -290,7 +311,7 @@ class MainActivity : ComponentActivity() {
         val pending = PendingIntent.getActivity(this, 22, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, "wifi_ready")
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("Airline Wi-Fi found")
+            .setContentTitle(if (detectHotel(ssid) != null) "Hotel Wi-Fi found" else "Airline Wi-Fi found")
             .setContentText("$ssid is nearby. Internet service is not confirmed. Tap Connect to join.")
             .setContentIntent(pending)
             .addAction(Notification.Action.Builder(null, "Connect", pending).build())
@@ -304,14 +325,54 @@ class MainActivity : ComponentActivity() {
     private fun requestScan(): Boolean = try {
         discoveryAvailable() && wm.startScan()
     } catch (_: SecurityException) { false }
-    private fun scanAirlines(): List<String> {
+    private fun scanTravelNetworks(): List<String> {
         if (!discoveryAvailable()) return emptyList()
         return try {
             wm.scanResults.map { it.SSID }.filter { it.isNotBlank() }
-                .filter(::isAircraftWifiCandidate)
+                .filter(::isTravelWifiCandidate)
                 .distinct()
         } catch (_: SecurityException) { emptyList() }
     }
+    private fun retainAndJoin(target: String): String {
+        joinFallback = false
+        if (Build.VERSION.SDK_INT < 29) {
+            joinFallback = true
+            return "This Android version needs Wi-Fi settings to join."
+        }
+        return try {
+            if (!discoveryAvailable() || !wm.isWifiEnabled) {
+                joinFallback = true
+                return "Enable Wi-Fi and precise location to connect to the detected network."
+            }
+            val now = SystemClock.elapsedRealtime()
+            val scans = wm.scanResults.map {
+                TravelScan(it.SSID, it.capabilities, now - it.timestamp / 1000)
+            }
+            val profile = reconnectProfile(target, scans)
+            if (profile == null) {
+                requestScan()
+                joinFallback = true
+                return "A fresh, compatible scan of $target is needed. Scan again or use Wi-Fi settings."
+            }
+            if (!ReconnectProfiles(PersistentWifiConnector(wm)).ensure(profile)) {
+                joinFallback = true
+                return "Android did not allow this connection request. Check TravelConnect’s Wi-Fi control permission or use Wi-Fi settings."
+            }
+            pendingJoin = target
+            joinDeadline = now + 30_000
+            "Connecting to $target. Accept Android’s approval if shown. The network profile will be kept for reconnecting."
+        } catch (_: SecurityException) {
+            joinFallback = true
+            "Android restricted Wi-Fi control. Use Wi-Fi settings to connect."
+        } catch (_: IllegalArgumentException) {
+            joinFallback = true
+            "This network cannot be added automatically. Use Wi-Fi settings."
+        } catch (_: IllegalStateException) {
+            joinFallback = true
+            "Wi-Fi is not ready. Wait a moment and retry, or use Wi-Fi settings."
+        }
+    }
+
     private fun diagnosis(): String =
         "${connectionStatus.title()}\n${connectionStatus.detail()}\n$defaultRoute"
 
@@ -350,6 +411,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         notificationSsid = intent?.getStringExtra("connect_ssid")
         savedInstanceState?.let {
+            pendingJoin = it.getString("pendingJoin")
+            joinDeadline = it.getLong("joinDeadline")
+            joinFallback = it.getBoolean("joinFallback")
             locationAttempted = it.getBoolean("locationAttempted")
             locationSettingsOffered = it.getBoolean("locationSettingsOffered")
             settingsInFlight = it.getBoolean("settingsInFlight")
@@ -370,7 +434,7 @@ class MainActivity : ComponentActivity() {
                 outline = Color(0xFF687088)
             )
             MaterialTheme(colorScheme = flightColors) {
-                var status by remember { mutableStateOf("") }
+                var status by rememberSaveable { mutableStateOf("") }
                 var showDiagnostics by remember { mutableStateOf(false) }
                 setupDialog?.let { dialog ->
                     val dismiss = {
@@ -386,8 +450,8 @@ class MainActivity : ComponentActivity() {
                         }) },
                         text = { Text(when (dialog) {
                             SetupDialog.LOCATION_PERMISSION -> "Android needs precise location permission to show nearby Wi-Fi names. Approximate location is not enough for Wi-Fi scans."
-                            SetupDialog.APP_SETTINGS -> "Android is no longer showing the location prompt. Open Permissions → Location, allow access while using FlightConnect, and enable precise location if shown."
-                            SetupDialog.DEVICE_LOCATION -> "Android requires the device Location switch to be on for Wi-Fi scans. Turn it on, then return to FlightConnect. Discovery will resume automatically."
+                            SetupDialog.APP_SETTINGS -> "Android is no longer showing the location prompt. Open Permissions → Location, allow access while using TravelConnect, and enable precise location if shown."
+                            SetupDialog.DEVICE_LOCATION -> "Android requires the device Location switch to be on for Wi-Fi scans. Turn it on, then return to TravelConnect. Discovery will resume automatically."
                         }) },
                         confirmButton = {
                             TextButton(onClick = {
@@ -414,60 +478,96 @@ class MainActivity : ComponentActivity() {
                     history.add(0, message)
                     if (history.size > 40) history.removeAt(history.lastIndex)
                 }
-                fun open(url: String) {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                    record("Opened $url")
+                LaunchedEffect(pendingJoin, connectedSsid, connectionStatus) {
+                    val target = pendingJoin ?: return@LaunchedEffect
+                    if (joinedTarget(target, connectedSsid, connectionStatus)) {
+                        pendingJoin = null
+                        joinFallback = false
+                        status = if (connectionStatus == WifiServiceStatus.ONLINE) {
+                            "Connected to $target. Your existing internet session is working."
+                        } else {
+                            val portal = detectAirline(target)
+                            if (portal != null && portalSession.open(portal))
+                                "Connected to $target. Opened your Wi-Fi browser to resume sign-in."
+                            else "Connected to $target. Use Android’s Wi-Fi sign-in notification if needed."
+                        }
+                        record(status)
+                    } else {
+                        delay((joinDeadline - SystemClock.elapsedRealtime()).coerceIn(0, 30_000))
+                        pendingJoin = null
+                        joinFallback = true
+                        status = "Android has not confirmed the connection. Your network profile is retained; retry or use Wi-Fi settings."
+                        record(status)
+                    }
                 }
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("FlightConnect", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.secondary)
-                        Text("Your onboard Wi-Fi companion", style = MaterialTheme.typography.bodyLarge)
-                        Text(if (!airplaneModeOn) "Start with airplane mode" else if (!wifiEnabled) "Next, turn Wi-Fi back on" else "Ready to connect",
-                            style = MaterialTheme.typography.titleLarge)
-                        Text(if (!airplaneModeOn) "Tap below, enable airplane mode in phone settings, then return here."
-                            else if (!wifiEnabled) "Keep airplane mode on and enable Wi-Fi to find your aircraft network."
-                            else "Join the aircraft network, then open its Wi-Fi site to sign in.",
-                            style = MaterialTheme.typography.bodyMedium)
-                        Button(
-                            onClick = { openRadioSettings(Settings.ACTION_AIRPLANE_MODE_SETTINGS) },
-                            enabled = !airplaneModeOn,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                disabledContainerColor = Color(0xFF343A49),
-                                disabledContentColor = Color(0xFFD6D3E2)),
-                        ) {
-                            Checkbox(checked = airplaneModeOn, onCheckedChange = null, enabled = false,
-                                colors = CheckboxDefaults.colors(disabledCheckedColor = Color(0xFFD6D3E2),
-                                    disabledUncheckedColor = Color.White, checkmarkColor = Color(0xFF343A49)))
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (airplaneModeOn) "Airplane mode connected" else "Turn on airplane mode")
-                        }
+                        Text("TravelConnect", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.secondary)
+                        Text("Wi-Fi for flights and hotels", style = MaterialTheme.typography.bodyLarge)
                         val action = connectionAction(connectionStatus, connectedSsid, discovered, notificationSsid)
-                        if (airplaneModeOn) {
-                        Button(onClick = {
-                            if (!wifiEnabled) {
-                                openRadioSettings(Settings.ACTION_WIFI_SETTINGS)
-                                return@Button
-                            }
-                            when (action.kind) {
-                                ConnectionActionKind.CONNECT -> {
-                                    status = "Select ${action.ssid} in Wi-Fi settings, then return here to open the airline Wi-Fi site."
-                                    openRadioSettings(Settings.ACTION_WIFI_SETTINGS)
-                                    notificationSsid = null
-                                }
-                                ConnectionActionKind.OPEN_PORTAL -> {
-                                    open(action.portal!!.url)
-                                    status = "Opened ${action.portal.name} Wi-Fi site. Follow the site's sign-in instructions."
-                                }
-                                ConnectionActionKind.WIFI_SETTINGS -> {
-                                    startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                                    status = "Opened Wi-Fi settings. FlightConnect will detect the connection when you return."
-                                }
-                            }
-                            record(status)
-                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                            Text(if (!wifiEnabled) "Turn on Wi-Fi to connect" else action.label)
+                        if (action.networkKind == TravelNetworkKind.AIRLINE) {
+                            Text("On a flight? Follow the crew’s instructions. Some airline Wi-Fi sites require airplane mode.",
+                                style = MaterialTheme.typography.bodyMedium)
+                        } else {
+                            Text("At a hotel, use the Wi-Fi name from the front desk. No airplane mode needed.",
+                                style = MaterialTheme.typography.bodyMedium)
                         }
+                        OutlinedButton(
+                            onClick = {
+                                if (!openFirstAvailable(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS),
+                                        Intent(Settings.ACTION_WIRELESS_SETTINGS))) {
+                                    status = "Open Airplane mode from your phone’s Quick Settings."
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        ) {
+                            Text(if (airplaneModeOn) "Airplane mode on · Settings" else "Airplane mode · Optional")
+                        }
+                        Button(onClick = {
+                            // Recheck live state so a recently disconnected airline cannot launch its portal.
+                            refreshRadioState()
+                            val current = connectionAction(connectionMonitor.status, connectionMonitor.selectedSsid,
+                                discovered, notificationSsid)
+                            status = when (connectDestination(wifiEnabled, current)) {
+                                ConnectDestination.JOIN_NETWORK -> retainAndJoin(checkNotNull(current.ssid))
+                                ConnectDestination.AIRLINE_PORTAL -> {
+                                    val portal = checkNotNull(current.portal)
+                                    if (portalSession.open(portal)) {
+                                        "Opened ${portal.name} Wi-Fi. If the site asks for airplane mode, turn it on and keep Wi-Fi enabled."
+                                    } else {
+                                        openRadioSettings(Settings.ACTION_WIFI_SETTINGS)
+                                        "Use Android’s Wi-Fi sign-in prompt, or select the aircraft network in Wi-Fi settings."
+                                    }
+                                }
+                                ConnectDestination.WIFI_SETTINGS -> {
+                                    openRadioSettings(Settings.ACTION_WIFI_SETTINGS)
+                                    when {
+                                        !wifiEnabled -> "Turn on Wi-Fi, then select the network named by the crew or front desk."
+                                        current.kind == ConnectionActionKind.CONNECT ->
+                                            "Select ${current.ssid} in Wi-Fi settings. Follow Android’s sign-in prompt, or return here to finish."
+                                        connectionStatus == WifiServiceStatus.SIGN_IN_REQUIRED ->
+                                            "Tap Android’s Wi-Fi sign-in notification or select the connected network in Wi-Fi settings."
+                                        else -> "Select your network in Wi-Fi settings. If Android asks you to sign in, follow that prompt."
+                                    }
+                                }
+                            }
+                            notificationSsid = null
+                            record(status)
+                        }, enabled = pendingJoin == null && connectionStatus != WifiServiceStatus.ONLINE,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                            Text(if (pendingJoin != null) "Connecting…" else if (connectionStatus == WifiServiceStatus.ONLINE)
+                                "Connected" else if (!wifiEnabled) "Turn on Wi-Fi to connect" else action.label)
+                        }
+                        if (joinFallback || pendingJoin != null) {
+                            TextButton(onClick = {
+                                pendingJoin = null
+                                openRadioSettings(Settings.ACTION_WIFI_SETTINGS)
+                            }) { Text("Use Wi-Fi settings") }
+                        }
+                        if (action.kind == ConnectionActionKind.OPEN_PORTAL) {
+                            TextButton(onClick = { openRadioSettings(Settings.ACTION_WIFI_SETTINGS) }) {
+                                Text("Choose another Wi-Fi network")
+                            }
                         }
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -476,9 +576,11 @@ class MainActivity : ComponentActivity() {
                                     color = if (connectionStatus == WifiServiceStatus.ONLINE)
                                         MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
                                 Text(when (connectionStatus) {
-                                    WifiServiceStatus.ONLINE -> "You're online. Enjoy your flight."
-                                    WifiServiceStatus.DISCONNECTED -> "Select the aircraft network to get started."
-                                    WifiServiceStatus.SIGN_IN_REQUIRED -> "Open the Wi-Fi site above to finish signing in."
+                                    WifiServiceStatus.ONLINE -> "You're online."
+                                    WifiServiceStatus.DISCONNECTED -> "Select your travel Wi-Fi network to get started."
+                                    WifiServiceStatus.SIGN_IN_REQUIRED -> if (action.kind == ConnectionActionKind.OPEN_PORTAL)
+                                        "Open the Wi-Fi site above to finish signing in."
+                                    else "Use Android’s Wi-Fi sign-in prompt to finish connecting."
                                     else -> "Your connection status updates automatically."
                                 })
                             }
@@ -487,13 +589,14 @@ class MainActivity : ComponentActivity() {
                         TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
                             Text(if (showDiagnostics) "Hide connection details" else "Connection details and help")
                         }
-                        Text("FlightConnect 1.2", style = MaterialTheme.typography.labelSmall,
+                        Text("TravelConnect 1.6", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (showDiagnostics) {
+                        Text("Reconnect protection: retained network profiles with persistent randomized MAC addresses. Sign-in uses the same browser where available. Airline session expiry still applies.")
                         Text(autoStatus)
                         Text(connectionStatus.detail())
                         Text(defaultRoute, style = MaterialTheme.typography.bodySmall)
-                        Text("Network names help choose a site but do not verify its owner. Follow the crew's Wi-Fi instructions.",
+                        Text("Network names do not verify their owner. Use the Wi-Fi name provided by the crew or front desk.",
                             style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = { retryDiscovery() }, enabled = !setupInteractionInProgress,
                             modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
@@ -515,13 +618,13 @@ class MainActivity : ComponentActivity() {
                             scope.launch { status = recoveryCheck(); record(status); busy = false }
                         }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Run Recovery Check") }
                         OutlinedButton(onClick = {
-                            startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)); record("Opened Wi-Fi settings")
+                            openRadioSettings(Settings.ACTION_WIFI_SETTINGS); record("Opened Wi-Fi settings")
                         }, modifier = Modifier.fillMaxWidth()) { Text("Open Wi-Fi Settings") }
                         OutlinedButton(onClick = {
-                            startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)); record("Opened network settings")
+                            openRadioSettings(Settings.ACTION_WIRELESS_SETTINGS); record("Opened network settings")
                         }, modifier = Modifier.fillMaxWidth()) { Text("Open Network Settings") }
                         OutlinedButton(onClick = {
-                            val report = "FlightConnect 1.2\n" + history.joinToString("\n---\n")
+                            val report = "TravelConnect 1.6\n" + history.joinToString("\n---\n")
                             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"; putExtra(Intent.EXTRA_TEXT, report)
                             }, "Share diagnostics"))

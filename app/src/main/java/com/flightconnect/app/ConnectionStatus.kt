@@ -67,11 +67,11 @@ fun WifiServiceStatus.title(): String = when (this) {
 }
 
 fun WifiServiceStatus.detail(): String = when (this) {
-    WifiServiceStatus.DISCONNECTED -> "Join the aircraft Wi-Fi in Wi-Fi settings. Finding its name nearby does not mean you are connected."
+    WifiServiceStatus.DISCONNECTED -> "Join your travel Wi-Fi in Wi-Fi settings. Finding its name nearby does not mean you are connected."
     WifiServiceStatus.CHECKING -> "Waiting for Android's internet check on this Wi-Fi connection."
     WifiServiceStatus.WAITING_FOR_INTERNET -> "The Wi-Fi connection is up, but Android has not confirmed internet access. Service may not have started, sign-in may be needed, or connectivity may be interrupted."
-    WifiServiceStatus.SIGN_IN_REQUIRED -> "Android detected a sign-in portal. Open the airline portal to check access; internet service is not confirmed yet."
+    WifiServiceStatus.SIGN_IN_REQUIRED -> "Android detected a sign-in portal. Follow the Wi-Fi sign-in prompt; internet service is not confirmed yet."
     WifiServiceStatus.ONLINE -> "Android has validated internet access over this Wi-Fi connection. Individual sites may still be restricted."
-    WifiServiceStatus.MULTIPLE_NETWORKS -> "FlightConnect cannot identify which connection is the aircraft Wi-Fi. Check Wi-Fi settings before testing internet access."
-    WifiServiceStatus.UNAVAILABLE -> "FlightConnect could not observe network changes. Use Wi-Fi settings to check the connection."
+    WifiServiceStatus.MULTIPLE_NETWORKS -> "TravelConnect cannot identify which connection is your travel Wi-Fi. Check Wi-Fi settings before testing internet access."
+    WifiServiceStatus.UNAVAILABLE -> "TravelConnect could not observe network changes. Use Wi-Fi settings to check the connection."
 }

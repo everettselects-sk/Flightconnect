@@ -10,8 +10,8 @@ android {
         applicationId = "com.flightconnect.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.2"
+        versionCode = 16
+        versionName = "1.6"
     }
     buildFeatures { compose = true }
     compileOptions {
