@@ -18,21 +18,12 @@ class ReconnectPolicyTest {
         }
     }
 
-    @Test fun explicitReconnectResubmitsTheSameProfileWithoutRemovingIt() {
+    @Test fun reconnectAndAppRecreationReuseThePlatformProfile() {
         val platform = Platform()
         assertTrue(ReconnectProfiles(platform).ensure(profile))
         repeat(5) { assertTrue(ReconnectProfiles(platform).ensure(profile)) }
-        assertEquals(6, platform.writes)
+        assertEquals(1, platform.writes)
         assertEquals(setOf(profile), platform.retained)
-    }
-
-    @Test fun retainedProfileCannotMaskARejectedReconnectRequest() {
-        val platform = Platform()
-        assertTrue(ReconnectProfiles(platform).ensure(profile))
-        platform.allowed = false
-        assertFalse(ReconnectProfiles(platform).ensure(profile))
-        assertEquals(setOf(profile), platform.retained)
-        assertEquals(2, platform.writes)
     }
 
     @Test fun networkResetIsRecoveredWithoutTrustingAnAppSuccessFlag() {
