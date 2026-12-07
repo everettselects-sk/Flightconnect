@@ -575,7 +575,7 @@ class MainActivity : ComponentActivity() {
                             }) { Text("Use Wi-Fi settings") }
                         }
                         if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium)
-                        Text("TravelConnect 1.7", style = MaterialTheme.typography.labelSmall,
+                        Text("TravelConnect ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (showDiagnostics) {
                         Text("On a flight, follow the crew’s airplane-mode instructions. At a hotel, airplane mode is optional.")
@@ -611,7 +611,7 @@ class MainActivity : ComponentActivity() {
                             openRadioSettings(Settings.ACTION_WIRELESS_SETTINGS); record("Opened network settings")
                         }, modifier = Modifier.fillMaxWidth()) { Text("Open Network Settings") }
                         OutlinedButton(onClick = {
-                            val report = "TravelConnect 1.7\n" + history.joinToString("\n---\n")
+                            val report = "TravelConnect ${BuildConfig.VERSION_NAME}\n" + history.joinToString("\n---\n")
                             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"; putExtra(Intent.EXTRA_TEXT, report)
                             }, "Share diagnostics"))
