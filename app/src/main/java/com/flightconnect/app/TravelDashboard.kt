@@ -32,6 +32,7 @@ fun TravelTileGrid(
     airplaneOn: Boolean,
     wifiEnabled: Boolean,
     connecting: Boolean,
+    signInName: String? = null,
     onConnect: () -> Unit,
     onAirplane: () -> Unit,
 ) {
@@ -39,8 +40,8 @@ fun TravelTileGrid(
     val joined = status in setOf(WifiServiceStatus.WAITING_FOR_INTERNET,
         WifiServiceStatus.SIGN_IN_REQUIRED, WifiServiceStatus.ONLINE)
     val subtitle = when {
-        connecting -> "Connecting…"
-        status == WifiServiceStatus.ONLINE -> "Connected · Online"
+        connecting -> "Connecting · Tap to approve"
+        status == WifiServiceStatus.ONLINE -> if (signInName != null) "Online · Tap for sign-in" else "Connected · Online"
         status == WifiServiceStatus.SIGN_IN_REQUIRED -> "Connected · Sign in"
         joined -> "Connected · Checking internet"
         !wifiEnabled -> "Turn on Wi-Fi"
@@ -51,7 +52,7 @@ fun TravelTileGrid(
         val tileHeight = ((maxWidth - 12.dp) / 2).coerceAtLeast(148.dp) * (fontScale / 1.15f).coerceAtLeast(1f)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DashboardTile("Connect Wi-Fi", subtitle, TileSymbol.WIFI,
-                Mint, joined, !connecting, Modifier.weight(1f).height(tileHeight), onConnect)
+                Mint, joined, true, Modifier.weight(1f).height(tileHeight), onConnect)
             DashboardTile("Airplane Mode", if (airplaneOn) "On · Settings" else "Off · Settings",
                 TileSymbol.AIRPLANE, Lavender, airplaneOn, true,
                 Modifier.weight(1f).height(tileHeight), onAirplane)

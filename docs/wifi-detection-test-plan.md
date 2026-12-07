@@ -1,3 +1,5 @@
+> Historical version notes. See [README](../README.md) for current 1.8 build 23 behavior and validation.
+
 # Automatic Wi-Fi status and portal detection
 
 ## Scope

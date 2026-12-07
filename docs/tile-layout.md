@@ -1,3 +1,5 @@
+> Historical version notes. See [README](../README.md) for current 1.8 build 23 behavior and validation.
+
 # TravelConnect 1.7: two controls
 
 The home screen has a single pair of square tiles in two columns:

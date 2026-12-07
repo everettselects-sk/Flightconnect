@@ -1,3 +1,5 @@
+> Historical version notes. See [README](../README.md) for current 1.8 build 23 behavior and validation.
+
 # TravelConnect 1.6: retain the connection identity
 
 ## Implemented behavior
