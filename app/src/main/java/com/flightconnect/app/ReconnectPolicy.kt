@@ -31,7 +31,9 @@ interface ProfileBackend {
 
 class ReconnectProfiles(private val backend: ProfileBackend) {
     fun ensure(profile: TravelProfile): Boolean =
-        backend.hasPersistentProfile(profile) || backend.retain(profile)
+        // An existing profile proves storage, not that a connection request was made.
+        // Resubmit in place on every explicit Connect tap, as the working 0.9 path did.
+        backend.retain(profile)
 }
 
 /** API acceptance is pending, never proof of association or authorization. */
