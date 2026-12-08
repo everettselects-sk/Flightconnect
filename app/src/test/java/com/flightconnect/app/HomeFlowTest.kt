@@ -156,4 +156,20 @@ class HomeFlowTest {
         assertNotNull(launched.getParcelableExtra("wifi_network", Network::class.java))
         assertNotEquals(Settings.ACTION_WIFI_SETTINGS, launched.action)
     }
+
+    @Test fun mainBoxOpensDetectedAirlineWhenWifiIsReadyButSSIDIsRedacted() {
+        compose.runOnIdle {
+            joinedAlaska(WifiServiceStatus.WAITING_FOR_INTERNET)
+            val monitorField = MainActivity::class.java.getDeclaredField("connectionMonitor\$delegate").apply { isAccessible = true }
+            val monitor = (monitorField.get(compose.activity) as Lazy<WifiConnectionMonitor>).value
+            val trackerField = WifiConnectionMonitor::class.java.getDeclaredField("tracker").apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST") val tracker = trackerField.get(monitor) as WifiConnectionTracker<Network>
+            tracker.capabilities(org.robolectric.shadows.ShadowNetwork.newInstance(123), WifiObservation(false, false, null))
+            state<String?>("connectedSsid", null)
+            state("discovered", listOf("AlaskaWiFi.com"))
+        }
+        compose.onAllNodesWithText("Open Alaska sign-in").assertCountEquals(1)
+        compose.onNodeWithText("Open Alaska sign-in").performClick()
+        assertEquals("https://alaskawifi.com", shadowOf(compose.activity).nextStartedActivity.dataString)
+    }
 }
