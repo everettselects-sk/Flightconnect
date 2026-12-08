@@ -603,7 +603,8 @@ class MainActivity : ComponentActivity() {
                 fun connect() {
                     refreshRadioState()
                     val ssid = connectionMonitor.selectedSsid
-                    val portal = detectAirline(ssid)
+                    val portal = primaryWifiPortal(
+                        manualPortal(connectionStatus, ssid, discovered, pendingJoin), wifi() != null, joinFallback)
                     status = when {
                         portal != null -> openAirline(portal) // Includes ONLINE: users can always reopen sign-in.
                         wifi() != null && connectionStatus in setOf(WifiServiceStatus.WAITING_FOR_INTERNET,
@@ -744,12 +745,14 @@ class MainActivity : ComponentActivity() {
                                         MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
+                        val primaryPortal = primaryWifiPortal(
+                            manualPortal(connectionStatus, connectedSsid, discovered, pendingJoin), wifi() != null, joinFallback)
                         TravelTileGrid(
                             status = connectionStatus,
                             airplaneOn = airplaneModeOn,
                             wifiEnabled = wifiEnabled,
                             connecting = pendingJoin != null,
-                            signInName = detectAirline(connectedSsid)?.name,
+                            signInName = primaryPortal?.name,
                             onConnect = { connect() },
                             onAirplane = {
                                 if (!openFirstAvailable(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS),
@@ -758,17 +761,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                         )
-                        val airlineLink = manualPortal(connectionStatus, connectedSsid, discovered, pendingJoin)
-                        if (airlineLink != null) {
-                            TextButton(onClick = { status = openAirline(airlineLink); record(status) }) {
-                                Text("Open ${airlineLink.name} sign-in")
-                            }
-                            if (browserFailed) TextButton(onClick = {
-                                status = openAirline(airlineLink, chooseBrowser = true); record(status)
-                            }) { Text("Choose browser") }
-                        } else if (wifi() != null) {
-                            TextButton(onClick = { status = openHotelSignIn(); record(status) }) { Text("Open Wi-Fi sign-in") }
-                        }
+                        if (browserFailed && primaryPortal != null) TextButton(onClick = {
+                            status = openAirline(primaryPortal, chooseBrowser = true); record(status)
+                        }) { Text("Choose browser") }
                         TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
                             Text(if (showDiagnostics) "Hide help" else "Connection help")
                         }

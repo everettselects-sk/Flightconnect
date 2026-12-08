@@ -1,0 +1,32 @@
+name: Travel Connect iPhone SE checks
+on:
+  push:
+    branches: [feature/travelconnect-ios-se]
+    paths: ['ios/**', '.github/workflows/ios-se.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  iphone-se:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select an iPhone SE simulator
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes -j > "$RUNNER_TEMP/runtimes.json"
+          runtime=$(python3 -c 'import json,os; r=json.load(open(os.environ["RUNNER_TEMP"]+"/runtimes.json"))["runtimes"]; print(sorted([x for x in r if x.get("isAvailable") and x["name"].startswith("iOS")],key=lambda x:tuple(map(int,x["version"].split("."))))[-1]["identifier"])')
+          simulator=$(xcrun simctl create TravelConnect-SE com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime")
+          echo "SE_SIMULATOR=$simulator" >> "$GITHUB_ENV"
+      - name: Build and test on iPhone SE simulator
+        run: |
+          xcodebuild test -project ios/TravelConnect.xcodeproj -scheme TravelConnect -configuration Debug -destination "platform=iOS Simulator,id=$SE_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/TravelConnectBuild" -resultBundlePath "$RUNNER_TEMP/TravelConnectResults.xcresult" CODE_SIGNING_ALLOWED=NO
+      - name: Compile for physical iPhone SDK
+        run: |
+          xcodebuild build -project ios/TravelConnect.xcodeproj -scheme TravelConnect -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/TravelConnectDevice" CODE_SIGNING_ALLOWED=NO
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-se-test-results
+          path: ${{ runner.temp }}/TravelConnectResults.xcresult

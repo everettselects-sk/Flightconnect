@@ -68,23 +68,25 @@ class HomeFlowTest {
     @Test fun homeKeepsTwoBoxesAndShowsRealVersionAndBuild() {
         compose.onAllNodesWithText("Connect Wi-Fi").assertCountEquals(1)
         compose.onAllNodesWithText("Airplane Mode").assertCountEquals(1)
-        compose.onNodeWithText("TravelConnect 1.8 · Build 23").assertExists()
+        compose.onNodeWithText("TravelConnect 1.8 · Build 24").assertExists()
     }
 
     @Test fun onlineWifiBoxStillOpensAlaskaPageInsteadOfStoppingAtAlreadyOnline() {
         compose.runOnIdle { joinedAlaska(WifiServiceStatus.ONLINE) }
-        compose.onNodeWithText("Connect Wi-Fi").performClick()
+        compose.onNodeWithText("Open Alaska sign-in").performClick()
         val launched = shadowOf(compose.activity).nextStartedActivity
         assertEquals("https://alaskawifi.com", launched.dataString)
         assertNotEquals(Settings.ACTION_WIFI_SETTINGS, launched.action)
     }
 
-    @Test fun explicitSignInLinkWorksEvenWhenAssociationIsUnconfirmed() {
+    @Test fun failedAssociationMovesAirlineSigninIntoMainBox() {
         compose.runOnIdle {
             state("connectionStatus", WifiServiceStatus.DISCONNECTED)
             state("discovered", listOf("AlaskaWiFi.com"))
+            state("joinFallback", true)
         }
-        compose.onNodeWithText("Open Alaska sign-in").performScrollTo().performClick()
+        compose.onAllNodesWithText("Open Alaska sign-in").assertCountEquals(1)
+        compose.onNodeWithText("Open Alaska sign-in").performClick()
         assertEquals("https://alaskawifi.com", shadowOf(compose.activity).nextStartedActivity.dataString)
     }
 
@@ -148,7 +150,7 @@ class HomeFlowTest {
             tracker.capabilities(org.robolectric.shadows.ShadowNetwork.newInstance(123), WifiObservation(false, true, "Westin Guest"))
             state("connectedSsid", "Westin Guest")
         }
-        compose.onNodeWithText("Connect Wi-Fi").performClick()
+        compose.onNodeWithText("Open Wi-Fi sign-in").performClick()
         val launched = shadowOf(compose.activity).nextStartedActivity
         assertEquals(HotelPortalActivity::class.java.name, launched.component!!.className)
         assertNotNull(launched.getParcelableExtra("wifi_network", Network::class.java))

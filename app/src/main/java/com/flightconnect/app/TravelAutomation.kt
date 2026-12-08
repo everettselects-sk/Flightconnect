@@ -59,3 +59,7 @@ enum class JoinStage { IDLE, SCANNING, AUTOJOIN, APPROVAL, ASSOCIATING }
 
 fun acceptedNetworkConfirmation(accepted: Boolean, codes: List<Int>?): Boolean =
     accepted && codes?.singleOrNull() in setOf(0, 2) // Android SUCCESS / ALREADY_EXISTS.
+
+/** The same box changes from joining to sign-in; the user never needs a small portal link. */
+fun primaryWifiPortal(portal: AirlinePortal?, associated: Boolean, failedJoin: Boolean): AirlinePortal? =
+    portal.takeIf { associated || failedJoin }

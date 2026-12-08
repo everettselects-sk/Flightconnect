@@ -51,7 +51,7 @@ fun TravelTileGrid(
         // Square at normal text size. Grow vertically for accessibility instead of clipping labels.
         val tileHeight = ((maxWidth - 12.dp) / 2).coerceAtLeast(148.dp) * (fontScale / 1.15f).coerceAtLeast(1f)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DashboardTile("Connect Wi-Fi", subtitle, TileSymbol.WIFI,
+            DashboardTile(signInName?.let { "Open $it sign-in" } ?: if (joined) "Open Wi-Fi sign-in" else "Connect Wi-Fi", subtitle, TileSymbol.WIFI,
                 Mint, joined, true, Modifier.weight(1f).height(tileHeight), onConnect)
             DashboardTile("Airplane Mode", if (airplaneOn) "On · Settings" else "Off · Settings",
                 TileSymbol.AIRPLANE, Lavender, airplaneOn, true,
