@@ -11,7 +11,6 @@ import android.provider.Settings
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -67,42 +66,32 @@ class HomeFlowTest {
         state("connectionStatus", status)
     }
 
-    @Test fun homeShowsFourTilesInTwoRowsAndRealBuild() {
+    @Test fun homeShowsOneWifiSquareAboveBluetoothAndAirplaneMode() {
         compose.onAllNodesWithText("Join Wi-Fi").assertCountEquals(1)
-        compose.onAllNodesWithText("Airplane Mode").assertCountEquals(1)
-        compose.onNodeWithText("TravelConnect 1.8 · Build 29").assertExists()
+        compose.onAllNodesWithText("Wi-Fi sign-in").assertCountEquals(0)
+        compose.onNodeWithText("TravelConnect 1.8 · Build 31").assertExists()
         compose.onNodeWithText("Rental Car Bluetooth").performScrollTo()
         val wifi = compose.onNodeWithText("Join Wi-Fi").getUnclippedBoundsInRoot()
         val airplane = compose.onNodeWithText("Airplane Mode").getUnclippedBoundsInRoot()
-        val portalTile = compose.onNodeWithText("Wi-Fi sign-in")
-        portalTile.assertIsNotEnabled()
-        val portal = portalTile.getUnclippedBoundsInRoot()
         val car = compose.onNodeWithText("Rental Car Bluetooth").getUnclippedBoundsInRoot()
-        assertEquals(wifi.top.value, portal.top.value, 1f)
         assertEquals(car.top.value, airplane.top.value, 1f)
-        assertEquals(wifi.left.value, car.left.value, 1f)
-        assertEquals(portal.left.value, airplane.left.value, 1f)
         assertTrue(car.top > wifi.top)
-        assertTrue(portal.left > wifi.left)
+        assertTrue(wifi.left > car.left && wifi.left < airplane.left)
+        assertEquals((wifi.right - wifi.left).value, (car.right - car.left).value, 1f)
+        assertEquals((car.right - car.left).value, (car.bottom - car.top).value, 1f)
     }
 
     @Test fun rentalCarButtonOpensTheSeparateInAppScreen() {
-        val wifi = compose.onNodeWithText("Join Wi-Fi").getUnclippedBoundsInRoot()
-        val tile = compose.onNodeWithText("Rental Car Bluetooth").performScrollTo()
-        val car = tile.getUnclippedBoundsInRoot()
-        assertEquals(wifi.width.value, car.width.value, 1f)
-        assertEquals(car.width.value, car.height.value, 1f)
-        tile.performClick()
+        compose.onNodeWithText("Rental Car Bluetooth").performScrollTo().performClick()
         val launched = shadowOf(compose.activity).nextStartedActivity
         assertEquals(RentalCarBluetoothActivity::class.java.name, launched.component?.className)
     }
 
-    @Test fun onlineWifiBoxStillOpensAlaskaPageInsteadOfStoppingAtAlreadyOnline() {
+    @Test fun onlineWifiSquareShowsConnectionWithoutReopeningThePortal() {
         compose.runOnIdle { joinedAlaska(WifiServiceStatus.ONLINE) }
         compose.onNodeWithText("Connected to Alaska Wi-Fi").performClick()
-        val launched = shadowOf(compose.activity).nextStartedActivity
-        assertEquals("https://alaskawifi.com", launched.dataString)
-        assertNotEquals(Settings.ACTION_WIFI_SETTINGS, launched.action)
+        compose.onNodeWithText("Already connected to Wi-Fi.").performScrollTo().assertExists()
+        assertNull(shadowOf(compose.activity).nextStartedActivity)
     }
 
     @Test fun connectedBluetoothCarReplacesTheIdleTileRatherThanAddingOne() {
@@ -116,22 +105,28 @@ class HomeFlowTest {
             shadowOf(compose.activity).nextStartedActivity.component?.className)
     }
 
-    @Test fun explicitSignInLinkWorksEvenWhenAssociationIsUnconfirmed() {
-        compose.runOnIdle {
-            state("connectionStatus", WifiServiceStatus.DISCONNECTED)
-            state("discovered", listOf("AlaskaWiFi.com"))
-        }
-        compose.onNodeWithText("Sign in to Alaska").performScrollTo().performClick()
+    @Test fun connectedWifiSquareOpensAirlineSignInWithoutCopyingAUrl() {
+        compose.runOnIdle { joinedAlaska(WifiServiceStatus.SIGN_IN_REQUIRED) }
+        compose.onNodeWithText("Connected to Alaska Wi-Fi").performClick()
         assertEquals("https://alaskawifi.com", shadowOf(compose.activity).nextStartedActivity.dataString)
     }
 
-    @Test fun deltaButtonOpensItsPortalDirectly() {
+    @Test fun manualJoinOpensPortalOnceEvenWhenAutomaticConnectionIsOff() {
         compose.runOnIdle {
-            state("connectionStatus", WifiServiceStatus.DISCONNECTED)
-            state("discovered", listOf("DeltaWiFi.com"))
+            joinedAlaska(WifiServiceStatus.WAITING_FOR_INTERNET)
+            state("autoEnabled", false)
+            state("resumed", true)
+            state("pendingJoin", "AlaskaWiFi.com")
+            MainActivity::class.java.getDeclaredField("manualJoin").apply { isAccessible = true }.setBoolean(compose.activity, true)
+            MainActivity::class.java.getDeclaredField("foregroundReadyAt").apply { isAccessible = true }.setLong(compose.activity, 0L)
         }
-        compose.onNodeWithText("Sign in to Delta").performScrollTo().performClick()
-        assertEquals("https://deltawifi.com", shadowOf(compose.activity).nextStartedActivity.dataString)
+        compose.waitForIdle()
+        val app = shadowOf(compose.activity)
+        assertEquals("https://alaskawifi.com", app.nextStartedActivity.dataString)
+        compose.runOnIdle { state("resumed", false) }
+        compose.runOnIdle { state("resumed", true) }
+        compose.waitForIdle()
+        assertNull(app.nextStartedActivity)
     }
 
     @Test fun pendingWifiBoxStaysTappableAndRequestsExactAndroidNetwork() {
@@ -195,7 +190,7 @@ class HomeFlowTest {
             state("connectedSsid", "Westin Guest")
             state("discovered", listOf("DeltaWiFi.com"))
         }
-        compose.onNodeWithText("Sign in to Westin").performScrollTo().performClick()
+        compose.onNodeWithText("Connected to Westin Wi-Fi").performScrollTo().performClick()
         val launched = shadowOf(compose.activity).nextStartedActivity
         assertEquals(HotelPortalActivity::class.java.name, launched.component!!.className)
         assertNotNull(launched.getParcelableExtra("wifi_network", Network::class.java))

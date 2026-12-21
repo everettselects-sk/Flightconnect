@@ -27,7 +27,7 @@ private val Lavender = Color(0xFFAE8CFF)
 private val RentalBlue = Color(0xFF61B9FF)
 private val TileGridMaxWidth = 276.dp
 private val TileGap = 12.dp
-private enum class TileSymbol { WIFI, AIRPLANE, PORTAL, BLUETOOTH }
+private enum class TileSymbol { WIFI, AIRPLANE, BLUETOOTH }
 
 @Composable
 fun TravelTileGrid(
@@ -39,9 +39,7 @@ fun TravelTileGrid(
     connectedCarName: String?,
     onConnect: () -> Unit,
     onAirplane: () -> Unit,
-    portalLabel: String?,
-    portalEnabled: Boolean,
-    onPortal: () -> Unit,
+    canOpenSignIn: Boolean,
     onRentalCar: () -> Unit,
 ) {
     val fontScale = LocalDensity.current.fontScale
@@ -50,7 +48,7 @@ fun TravelTileGrid(
     val subtitle = when {
         connecting -> "Connecting · Tap to approve"
         status == WifiServiceStatus.ONLINE -> "Online"
-        status == WifiServiceStatus.SIGN_IN_REQUIRED -> "Sign-in required"
+        canOpenSignIn -> "Tap for sign-in"
         joined -> "Checking internet"
         !wifiEnabled -> "Turn on Wi-Fi"
         else -> "Tap to connect"
@@ -59,17 +57,13 @@ fun TravelTileGrid(
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.widthIn(max = TileGridMaxWidth).fillMaxWidth()) {
             // Compact squares at normal font size; allow the labels to grow vertically.
-            val tileHeight = (maxWidth - TileGap) / 2 * (fontScale / 1.15f).coerceAtLeast(1f)
-            Column(verticalArrangement = Arrangement.spacedBy(TileGap)) {
-                Row(Modifier.height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(TileGap)) {
-                    DashboardTile(wifiTitle, subtitle, TileSymbol.WIFI,
-                        Mint, joined, true, Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight), onConnect)
-                    DashboardTile(portalLabel ?: "Wi-Fi sign-in",
-                        if (portalEnabled) "Open login page" else "Join Wi-Fi first",
-                        TileSymbol.PORTAL, Lavender, true, portalEnabled,
-                        Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight), onPortal, Lavender)
-                }
+            val tileWidth = (maxWidth - TileGap) / 2
+            val tileHeight = tileWidth * (fontScale / 1.15f).coerceAtLeast(1f)
+            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(TileGap)) {
+                DashboardTile(wifiTitle, subtitle, TileSymbol.WIFI,
+                    Mint, joined, true, Modifier.width(tileWidth).heightIn(min = tileHeight), onConnect,
+                    activeFill = if (canOpenSignIn) Lavender else Mint)
                 Row(Modifier.height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(TileGap)) {
                     DashboardTile(connectedCarName?.let { "Connected to $it" } ?: "Rental Car Bluetooth",
@@ -139,13 +133,6 @@ private fun TileIcon(symbol: TileSymbol, tint: Color, modifier: Modifier) {
         }
         when (symbol) {
             TileSymbol.AIRPLANE -> plane()
-            TileSymbol.PORTAL -> {
-                drawCircle(tint, 18 * scale, point(24f, 24f), style = Stroke(3f * scale))
-                drawOval(tint, topLeft = point(15f, 6f),
-                    size = androidx.compose.ui.geometry.Size(18 * scale, 36 * scale),
-                    style = Stroke(2.5f * scale))
-                drawLine(tint, point(7f, 24f), point(41f, 24f), 2.5f * scale)
-            }
             TileSymbol.BLUETOOTH -> {
                 val rune = Path().apply {
                     moveTo(24 * scale, 6 * scale)
