@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
                 pendingJoin = null
                 joinStage = JoinStage.IDLE
                 joinFallback = true
-                flowMessage = "Android did not approve the connection. Your existing profiles and sign-in sessions are retained. Tap Connect Wi-Fi to retry."
+                flowMessage = "Android did not approve the connection. Your existing profiles and sign-in sessions are retained. Tap Join Wi-Fi to retry."
             }
         }
     }
@@ -287,6 +287,9 @@ class MainActivity : ComponentActivity() {
         continueSetup()
     }
 
+    private val rentalCarConnection by lazy { RentalCarConnection(this) }
+    private var connectedRentalCar by mutableStateOf<String?>(null)
+
     override fun onStart() {
         super.onStart()
         refreshRadioState()
@@ -298,7 +301,7 @@ class MainActivity : ComponentActivity() {
             val listener = WifiManager.SuggestionUserApprovalStatusListener { approval ->
                 suggestionRejected = approval == WifiManager.STATUS_SUGGESTION_APPROVAL_REJECTED_BY_USER
                 if (suggestionRejected) {
-                    flowMessage = "Android Wi-Fi control approval is off. Tap Connect Wi-Fi to approve this network directly."
+                    flowMessage = "Android Wi-Fi control approval is off. Tap Join Wi-Fi to approve this network directly."
                 }
             }
             runCatching { wm.addSuggestionUserApprovalStatusListener(mainExecutor, listener) }
@@ -325,6 +328,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         resumed = false
+        rentalCarConnection.stop()
+        connectedRentalCar = null
         super.onPause()
     }
 
@@ -463,7 +468,7 @@ class MainActivity : ComponentActivity() {
             pendingJoin = null
             joinStage = JoinStage.IDLE
             joinFallback = true
-            "Android could not start the connection. Tap Connect Wi-Fi to retry, or use the sign-in link below."
+            "Android could not start the connection. Tap Join Wi-Fi to retry, or use the sign-in link below."
         }
     }
 
@@ -643,6 +648,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                LaunchedEffect(tick, resumed) {
+                    if (resumed) connectedRentalCar = rentalCarConnection.connectedName()
+                }
                 LaunchedEffect(tick, resumed, connectionStatus, connectedSsid, pendingJoin, joinStage,
                     discovered, autoEnabled, setupInteractionInProgress, notificationConnect) {
                     if (!resumed || setupInteractionInProgress || tick < foregroundReadyAt) return@LaunchedEffect
@@ -757,7 +765,9 @@ class MainActivity : ComponentActivity() {
                             airplaneOn = airplaneModeOn,
                             wifiEnabled = wifiEnabled,
                             connecting = pendingJoin != null,
-                            signInName = detectAirline(connectedSsid)?.name,
+                            joinedWifiName = (detectAirline(connectedSsid)?.name ?: detectHotel(connectedSsid))
+                                ?.let { "$it Wi-Fi" } ?: normalizedSsid(connectedSsid),
+                            connectedCarName = connectedRentalCar,
                             onConnect = { connect() },
                             onAirplane = {
                                 if (!openFirstAvailable(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS),

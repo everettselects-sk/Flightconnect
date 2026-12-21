@@ -265,6 +265,7 @@ class RentalCarBluetoothActivity : ComponentActivity() {
             }
             val name = rentalDeviceLabel(item.name, item.device.address.takeLast(5), false)
             if (item.device.bondState == BluetoothDevice.BOND_BONDED) {
+                rememberRentalCar(this, item.device.address, name)
                 status = "$name is already paired. Select this phone on the car’s screen if audio isn’t connected."
                 return@allowedRadioAction
             }
@@ -284,8 +285,10 @@ class RentalCarBluetoothActivity : ComponentActivity() {
         val state = item.device.bondState
         val name = rentalDeviceLabel(item.name, item.device.address.takeLast(5), false)
         val result = when {
-            state == BluetoothDevice.BOND_BONDED ->
+            state == BluetoothDevice.BOND_BONDED -> {
+                rememberRentalCar(this, item.device.address, name)
                 "Paired with $name. If needed, select Bluetooth Audio on the car’s screen."
+            }
             ended && state == BluetoothDevice.BOND_NONE ->
                 "Pairing didn’t finish. Reopen the car’s pairing screen and try again."
             timedOut -> "No pairing confirmation yet. Check your phone and the car before retrying."

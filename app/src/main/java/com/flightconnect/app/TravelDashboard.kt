@@ -35,7 +35,8 @@ fun TravelTileGrid(
     airplaneOn: Boolean,
     wifiEnabled: Boolean,
     connecting: Boolean,
-    signInName: String? = null,
+    joinedWifiName: String?,
+    connectedCarName: String?,
     onConnect: () -> Unit,
     onAirplane: () -> Unit,
     portalLabel: String?,
@@ -48,12 +49,13 @@ fun TravelTileGrid(
         WifiServiceStatus.SIGN_IN_REQUIRED, WifiServiceStatus.ONLINE)
     val subtitle = when {
         connecting -> "Connecting · Tap to approve"
-        status == WifiServiceStatus.ONLINE -> if (signInName != null) "Online · Tap for sign-in" else "Connected · Online"
-        status == WifiServiceStatus.SIGN_IN_REQUIRED -> "Connected · Sign in"
-        joined -> "Connected · Checking internet"
+        status == WifiServiceStatus.ONLINE -> "Online"
+        status == WifiServiceStatus.SIGN_IN_REQUIRED -> "Sign-in required"
+        joined -> "Checking internet"
         !wifiEnabled -> "Turn on Wi-Fi"
         else -> "Tap to connect"
     }
+    val wifiTitle = if (joined) joinedWifiName?.let { "Connected to $it" } ?: "Wi-Fi connected" else "Join Wi-Fi"
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.widthIn(max = TileGridMaxWidth).fillMaxWidth()) {
             // Compact squares at normal font size; allow the labels to grow vertically.
@@ -61,21 +63,22 @@ fun TravelTileGrid(
             Column(verticalArrangement = Arrangement.spacedBy(TileGap)) {
                 Row(Modifier.height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(TileGap)) {
-                    DashboardTile("Join Wi-Fi", subtitle, TileSymbol.WIFI,
+                    DashboardTile(wifiTitle, subtitle, TileSymbol.WIFI,
                         Mint, joined, true, Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight), onConnect)
-                    DashboardTile("Airplane Mode", if (airplaneOn) "On · Settings" else "Off · Settings",
-                        TileSymbol.AIRPLANE, Lavender, airplaneOn, true,
-                        Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight), onAirplane)
-                }
-                Row(Modifier.height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(TileGap)) {
                     DashboardTile(portalLabel ?: "Wi-Fi sign-in",
                         if (portalEnabled) "Open login page" else "Join Wi-Fi first",
                         TileSymbol.PORTAL, Lavender, true, portalEnabled,
                         Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight), onPortal, Lavender)
-                    DashboardTile("Rental Car Bluetooth", "Find my car", TileSymbol.BLUETOOTH,
+                }
+                Row(Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(TileGap)) {
+                    DashboardTile(connectedCarName?.let { "Connected to $it" } ?: "Rental Car Bluetooth",
+                        if (connectedCarName != null) "Bluetooth" else "Find my car", TileSymbol.BLUETOOTH,
                         RentalBlue, true, true,
                         Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight), onRentalCar, RentalBlue)
+                    DashboardTile("Airplane Mode", if (airplaneOn) "On · Settings" else "Off · Settings",
+                        TileSymbol.AIRPLANE, Lavender, airplaneOn, true,
+                        Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight), onAirplane)
                 }
             }
         }

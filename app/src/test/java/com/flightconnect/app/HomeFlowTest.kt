@@ -70,7 +70,7 @@ class HomeFlowTest {
     @Test fun homeShowsFourTilesInTwoRowsAndRealBuild() {
         compose.onAllNodesWithText("Join Wi-Fi").assertCountEquals(1)
         compose.onAllNodesWithText("Airplane Mode").assertCountEquals(1)
-        compose.onNodeWithText("TravelConnect 1.8 · Build 28").assertExists()
+        compose.onNodeWithText("TravelConnect 1.8 · Build 29").assertExists()
         compose.onNodeWithText("Rental Car Bluetooth").performScrollTo()
         val wifi = compose.onNodeWithText("Join Wi-Fi").getUnclippedBoundsInRoot()
         val airplane = compose.onNodeWithText("Airplane Mode").getUnclippedBoundsInRoot()
@@ -78,12 +78,12 @@ class HomeFlowTest {
         portalTile.assertIsNotEnabled()
         val portal = portalTile.getUnclippedBoundsInRoot()
         val car = compose.onNodeWithText("Rental Car Bluetooth").getUnclippedBoundsInRoot()
-        assertEquals(wifi.top.value, airplane.top.value, 1f)
-        assertEquals(portal.top.value, car.top.value, 1f)
-        assertEquals(wifi.left.value, portal.left.value, 1f)
-        assertEquals(airplane.left.value, car.left.value, 1f)
-        assertTrue(portal.top > wifi.top)
-        assertTrue(airplane.left > wifi.left)
+        assertEquals(wifi.top.value, portal.top.value, 1f)
+        assertEquals(car.top.value, airplane.top.value, 1f)
+        assertEquals(wifi.left.value, car.left.value, 1f)
+        assertEquals(portal.left.value, airplane.left.value, 1f)
+        assertTrue(car.top > wifi.top)
+        assertTrue(portal.left > wifi.left)
     }
 
     @Test fun rentalCarButtonOpensTheSeparateInAppScreen() {
@@ -99,10 +99,21 @@ class HomeFlowTest {
 
     @Test fun onlineWifiBoxStillOpensAlaskaPageInsteadOfStoppingAtAlreadyOnline() {
         compose.runOnIdle { joinedAlaska(WifiServiceStatus.ONLINE) }
-        compose.onNodeWithText("Join Wi-Fi").performClick()
+        compose.onNodeWithText("Connected to Alaska Wi-Fi").performClick()
         val launched = shadowOf(compose.activity).nextStartedActivity
         assertEquals("https://alaskawifi.com", launched.dataString)
         assertNotEquals(Settings.ACTION_WIFI_SETTINGS, launched.action)
+    }
+
+    @Test fun connectedBluetoothCarReplacesTheIdleTileRatherThanAddingOne() {
+        compose.runOnIdle {
+            state("resumed", false)
+            state("connectedRentalCar", "Toyota")
+        }
+        compose.onAllNodesWithText("Rental Car Bluetooth").assertCountEquals(0)
+        compose.onNodeWithText("Connected to Toyota").performScrollTo().performClick()
+        assertEquals(RentalCarBluetoothActivity::class.java.name,
+            shadowOf(compose.activity).nextStartedActivity.component?.className)
     }
 
     @Test fun explicitSignInLinkWorksEvenWhenAssociationIsUnconfirmed() {
