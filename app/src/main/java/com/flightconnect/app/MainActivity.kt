@@ -785,6 +785,10 @@ class MainActivity : ComponentActivity() {
                                 status = openAirline(airlineLink, chooseBrowser = true); record(status)
                             }) { Text("Choose browser") }
                         }
+                        OutlinedButton(
+                            onClick = { startActivity(Intent(this@MainActivity, RentalCarBluetoothActivity::class.java)) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text("Rental Car Bluetooth") }
                         TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
                             Text(if (showDiagnostics) "Hide help" else "Connection help")
                         }
