@@ -47,16 +47,31 @@ fun TravelTileGrid(
         !wifiEnabled -> "Turn on Wi-Fi"
         else -> "Tap to connect"
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Square at normal text size. Grow vertically for accessibility instead of clipping labels.
-        val tileHeight = ((maxWidth - 12.dp) / 2).coerceAtLeast(148.dp) * (fontScale / 1.15f).coerceAtLeast(1f)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DashboardTile("Connect Wi-Fi", subtitle, TileSymbol.WIFI,
-                Mint, joined, true, Modifier.weight(1f).height(tileHeight), onConnect)
-            DashboardTile("Airplane Mode", if (airplaneOn) "On · Settings" else "Off · Settings",
-                TileSymbol.AIRPLANE, Lavender, airplaneOn, true,
-                Modifier.weight(1f).height(tileHeight), onAirplane)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.widthIn(max = 276.dp).fillMaxWidth()) {
+            // Compact squares at normal font size; allow the labels to grow vertically.
+            val tileHeight = (maxWidth - 12.dp) / 2 * (fontScale / 1.15f).coerceAtLeast(1f)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DashboardTile("Connect Wi-Fi", subtitle, TileSymbol.WIFI,
+                    Mint, joined, true, Modifier.weight(1f).heightIn(min = tileHeight), onConnect)
+                DashboardTile("Airplane Mode", if (airplaneOn) "On · Settings" else "Off · Settings",
+                    TileSymbol.AIRPLANE, Lavender, airplaneOn, true,
+                    Modifier.weight(1f).heightIn(min = tileHeight), onAirplane)
+            }
         }
+    }
+}
+
+@Composable
+fun ProviderConnectButton(label: String, onConnect: () -> Unit) {
+    Button(
+        onClick = onConnect,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Lavender, contentColor = Color(0xFF0B1020)),
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
@@ -78,9 +93,9 @@ private fun DashboardTile(
         contentColor = foreground,
         border = BorderStroke(if (active) 2.dp else 1.5.dp, if (active) Mint else accent.copy(alpha = if (enabled) 0.85f else 0.35f)),
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp),
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            TileIcon(symbol, if (active) foreground else accent, Modifier.size(40.dp))
+            TileIcon(symbol, if (active) foreground else accent, Modifier.size(28.dp))
             Spacer(Modifier.height(8.dp))
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center)
