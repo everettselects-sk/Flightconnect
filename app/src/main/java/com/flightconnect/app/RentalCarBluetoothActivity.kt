@@ -59,7 +59,7 @@ class RentalCarBluetoothActivity : ComponentActivity() {
     private var canOpenAppSettings by mutableStateOf(false)
     private val handler = Handler(Looper.getMainLooper())
     private val scanTimeout = Runnable { stopSearch(showResults = true) }
-    private val pairTimeout = Runnable { completePairing(timedOut = true) }
+    private val pairTimeout: Runnable = Runnable { completePairing(timedOut = true) }
 
     private fun allowedRadioAction(action: () -> Unit) {
         if (!canScan()) return
@@ -279,7 +279,7 @@ class RentalCarBluetoothActivity : ComponentActivity() {
         }
     }
 
-    private fun completePairing(timedOut: Boolean, ended: Boolean = false) = allowedRadioAction {
+    private fun completePairing(timedOut: Boolean, ended: Boolean = false): Unit = allowedRadioAction {
         val item = pairing ?: return@allowedRadioAction
         val state = item.device.bondState
         val name = rentalDeviceLabel(item.name, item.device.address.takeLast(5), false)
