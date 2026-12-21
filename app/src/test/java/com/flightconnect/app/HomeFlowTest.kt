@@ -71,6 +71,12 @@ class HomeFlowTest {
         compose.onNodeWithText("TravelConnect 1.8 · Build 25").assertExists()
     }
 
+    @Test fun rentalCarButtonOpensTheSeparateInAppScreen() {
+        compose.onNodeWithText("Rental Car Bluetooth").performScrollTo().performClick()
+        val launched = shadowOf(compose.activity).nextStartedActivity
+        assertEquals(RentalCarBluetoothActivity::class.java.name, launched.component?.className)
+    }
+
     @Test fun onlineWifiBoxStillOpensAlaskaPageInsteadOfStoppingAtAlreadyOnline() {
         compose.runOnIdle { joinedAlaska(WifiServiceStatus.ONLINE) }
         compose.onNodeWithText("Connect Wi-Fi").performClick()
