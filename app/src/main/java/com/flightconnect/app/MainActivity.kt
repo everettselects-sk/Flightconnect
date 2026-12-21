@@ -758,10 +758,13 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                         )
-                        val airlineLink = manualPortal(connectionStatus, connectedSsid, discovered, pendingJoin)
                         val hasWifi = wifi() != null
                         val providerSsid = normalizedSsid(connectedSsid)
                             ?: if (hasWifi) null else normalizedSsid(pendingJoin ?: discovered.singleOrNull())
+                        // The identified network takes precedence over another provider in the scan.
+                        val airlineLink = detectAirline(providerSsid)
+                            ?: if (providerSsid == null && !hasWifi)
+                                manualPortal(connectionStatus, connectedSsid, discovered, pendingJoin) else null
                         val providerName = airlineLink?.name ?: detectHotel(providerSsid) ?: providerSsid
                         if (providerName != null || hasWifi) {
                             val label = providerName?.let { "Connect to $it" } ?: "Connect to this Wi-Fi"
