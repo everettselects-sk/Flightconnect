@@ -84,8 +84,17 @@ class HomeFlowTest {
             state("connectionStatus", WifiServiceStatus.DISCONNECTED)
             state("discovered", listOf("AlaskaWiFi.com"))
         }
-        compose.onNodeWithText("Open Alaska sign-in").performScrollTo().performClick()
+        compose.onNodeWithText("Connect to Alaska").performScrollTo().performClick()
         assertEquals("https://alaskawifi.com", shadowOf(compose.activity).nextStartedActivity.dataString)
+    }
+
+    @Test fun deltaButtonOpensItsPortalDirectly() {
+        compose.runOnIdle {
+            state("connectionStatus", WifiServiceStatus.DISCONNECTED)
+            state("discovered", listOf("DeltaWiFi.com"))
+        }
+        compose.onNodeWithText("Connect to Delta").performScrollTo().performClick()
+        assertEquals("https://deltawifi.com", shadowOf(compose.activity).nextStartedActivity.dataString)
     }
 
     @Test fun pendingWifiBoxStaysTappableAndRequestsExactAndroidNetwork() {
@@ -148,7 +157,7 @@ class HomeFlowTest {
             tracker.capabilities(org.robolectric.shadows.ShadowNetwork.newInstance(123), WifiObservation(false, true, "Westin Guest"))
             state("connectedSsid", "Westin Guest")
         }
-        compose.onNodeWithText("Connect Wi-Fi").performClick()
+        compose.onNodeWithText("Connect to Westin").performScrollTo().performClick()
         val launched = shadowOf(compose.activity).nextStartedActivity
         assertEquals(HotelPortalActivity::class.java.name, launched.component!!.className)
         assertNotNull(launched.getParcelableExtra("wifi_network", Network::class.java))
