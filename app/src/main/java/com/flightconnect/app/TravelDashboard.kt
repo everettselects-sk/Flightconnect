@@ -40,15 +40,15 @@ fun TravelTileGrid(
     onConnect: () -> Unit,
     onAirplane: () -> Unit,
     canOpenSignIn: Boolean,
+    onSignIn: () -> Unit,
     onRentalCar: () -> Unit,
 ) {
     val fontScale = LocalDensity.current.fontScale
     val joined = status in setOf(WifiServiceStatus.WAITING_FOR_INTERNET,
         WifiServiceStatus.SIGN_IN_REQUIRED, WifiServiceStatus.ONLINE)
     val subtitle = when {
-        connecting -> "Connecting · Tap to approve"
+        connecting -> "Connecting…"
         status == WifiServiceStatus.ONLINE -> "Online"
-        canOpenSignIn -> "Tap for sign-in"
         joined -> "Checking internet"
         !wifiEnabled -> "Turn on Wi-Fi"
         else -> "Tap to connect"
@@ -61,9 +61,14 @@ fun TravelTileGrid(
             val tileHeight = tileWidth * (fontScale / 1.15f).coerceAtLeast(1f)
             Column(horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(TileGap)) {
-                DashboardTile(wifiTitle, subtitle, TileSymbol.WIFI,
-                    Mint, joined, true, Modifier.width(tileWidth).heightIn(min = tileHeight), onConnect,
-                    activeFill = if (canOpenSignIn) Lavender else Mint)
+                Row(Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(TileGap)) {
+                    DashboardTile(wifiTitle, subtitle, TileSymbol.WIFI, Mint, joined, true,
+                        Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight), onConnect)
+                    DashboardTile("Open Sign-In", if (canOpenSignIn) "Wi-Fi webpage" else "Join Wi-Fi first",
+                        TileSymbol.WIFI, Lavender, true, canOpenSignIn,
+                        Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight), onSignIn, Lavender)
+                }
                 Row(Modifier.height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(TileGap)) {
                     DashboardTile(connectedCarName?.let { "Connected to $it" } ?: "Rental Car Bluetooth",

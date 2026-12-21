@@ -611,31 +611,39 @@ class MainActivity : ComponentActivity() {
                     history.add(0, message)
                     if (history.size > 40) history.removeAt(history.lastIndex)
                 }
+                var joinAfterRadioUntil by remember { mutableLongStateOf(0L) }
+                fun joinSelected(target: String): String {
+                    if (pendingJoin == target) {
+                        manualJoin = true
+                        return "Connecting to $target…"
+                    }
+                    if (!joinFallback && !suggestionRejected && reconnectProfile(target, currentScans()) != null) {
+                        automation.allow(target)
+                        val message = requestJoin(target, manual = false)
+                        if (pendingJoin == target) {
+                            // Keep the original portal hand-off after Android confirms association.
+                            manualJoin = true
+                            return message
+                        }
+                    }
+                    return requestJoin(target, manual = true)
+                }
                 fun connect() {
                     refreshRadioState()
-                    val joined = wifi() != null || connectionStatus in setOf(
-                        WifiServiceStatus.WAITING_FOR_INTERNET, WifiServiceStatus.SIGN_IN_REQUIRED,
-                        WifiServiceStatus.ONLINE,
-                    )
                     status = when {
-                        connectionStatus == WifiServiceStatus.ONLINE -> "Already connected to Wi-Fi."
-                        wifi() != null && automaticSignIn(connectionStatus, connectedSsid) -> {
-                            manualPortalTarget = null
-                            wifi()?.let { automation.claimPortal(it.networkHandle.toString()) }
-                            detectAirline(connectedSsid)?.let { openAirline(it) } ?: openHotelSignIn()
-                        }
-                        joined -> {
-                            manualPortalTarget = normalizedSsid(connectedSsid)
-                            "Connected to Wi-Fi. Checking whether sign-in is needed…"
-                        }
                         !wifiEnabled -> {
-                            openRadioSettings(Settings.ACTION_WIFI_SETTINGS)
+                            joinAfterRadioUntil = SystemClock.elapsedRealtime() + 60_000
+                            val panelOpened = Build.VERSION.SDK_INT >= 29 &&
+                                openFirstAvailable(Intent(Settings.Panel.ACTION_WIFI))
+                            if (!panelOpened) joinFallback = true
                             "Turn on Wi-Fi while leaving airplane mode as directed by the crew."
                         }
+                        wifi() != null -> "Already connected to Wi-Fi. Use Open Sign-In to open the page."
                         else -> {
-                            val target = pendingJoin ?: notificationSsid?.takeIf { it in discovered }
-                                ?: discovered.singleOrNull()
-                            if (target != null) requestJoin(target, manual = true)
+                            val nearby = scanTravelNetworks()
+                            val target = pendingJoin ?: notificationSsid?.takeIf { it in nearby }
+                                ?: nearby.singleOrNull()
+                            if (target != null) joinSelected(target)
                             else {
                                 requestScan()
                                 showNetworkPicker = true
@@ -645,6 +653,23 @@ class MainActivity : ComponentActivity() {
                     }
                     notificationSsid = null
                     record(status)
+                }
+                fun openSignIn() {
+                    val network = wifi()
+                    status = if (network == null) "Join Wi-Fi first to open its sign-in page."
+                    else {
+                        manualPortalTarget = null
+                        automation.claimPortal(network.networkHandle.toString())
+                        detectAirline(connectedSsid)?.let { openAirline(it) } ?: openHotelSignIn()
+                    }
+                    record(status)
+                }
+                LaunchedEffect(wifiEnabled, resumed, joinAfterRadioUntil) {
+                    if (wifiEnabled && resumed && joinAfterRadioUntil != 0L) {
+                        val shouldJoin = SystemClock.elapsedRealtime() <= joinAfterRadioUntil
+                        joinAfterRadioUntil = 0L
+                        if (shouldJoin) connect()
+                    }
                 }
                 LaunchedEffect(flowMessage) {
                     if (flowMessage.isNotBlank()) { status = flowMessage; record(status) }
@@ -672,7 +697,7 @@ class MainActivity : ComponentActivity() {
                     val target = pendingJoin
                     if (target != null) {
                         if (joinedTarget(target, connectedSsid, connectionStatus)) {
-                            if (manualJoin && connectionStatus != WifiServiceStatus.ONLINE) manualPortalTarget = target
+                            if (manualJoin) manualPortalTarget = target
                             pendingJoin = null
                             joinStage = JoinStage.IDLE
                             joinFallback = false
@@ -701,10 +726,12 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val manualPortal = manualPortalTarget != null && manualPortalTarget == normalizedSsid(connectedSsid)
-                    if (manualPortal && connectionStatus == WifiServiceStatus.ONLINE ||
-                        connectionStatus == WifiServiceStatus.DISCONNECTED) manualPortalTarget = null
-                    if ((autoEnabled || manualPortal) && pendingJoin == null &&
-                        automaticSignIn(connectionStatus, connectedSsid) && wifi() != null) {
+                    if (connectionStatus == WifiServiceStatus.DISCONNECTED ||
+                        (manualPortal && connectionStatus == WifiServiceStatus.ONLINE &&
+                            detectAirline(connectedSsid) == null)) manualPortalTarget = null
+                    val needsPortal = automaticSignIn(connectionStatus, connectedSsid) ||
+                        (manualPortal && connectionStatus == WifiServiceStatus.ONLINE && detectAirline(connectedSsid) != null)
+                    if ((autoEnabled || manualPortal) && pendingJoin == null && needsPortal && wifi() != null) {
                         if (manualPortal) manualPortalTarget = null
                         val token = "${wifi()!!.networkHandle}"
                         if (automation.claimPortal(token)) {
@@ -714,7 +741,7 @@ class MainActivity : ComponentActivity() {
                         return@LaunchedEffect
                     }
                     val candidate = automaticTarget(resumed, autoEnabled, discoveryAvailable() && wifiEnabled &&
-                        !suggestionRejected && !showNetworkPicker && passwordTarget == null, connectionStatus,
+                        !suggestionRejected && !joinFallback && !showNetworkPicker && passwordTarget == null, connectionStatus,
                         pendingJoin != null, currentScans(), notificationSsid)
                     if (candidate != null && automation.claimConnection(candidate, tick)) {
                         flowMessage = requestJoin(candidate, manual = false)
@@ -728,7 +755,7 @@ class MainActivity : ComponentActivity() {
                             if (choices.isEmpty()) Text("Scanning… Wi-Fi and Location must be on.")
                             choices.forEach { target -> TextButton(onClick = {
                                 showNetworkPicker = false
-                                status = requestJoin(target, manual = true)
+                                status = joinSelected(target)
                                 record(status)
                             }) { Text(target) } }
                         } },
@@ -789,7 +816,8 @@ class MainActivity : ComponentActivity() {
                                     status = "Open Airplane mode from your phone’s Quick Settings."
                                 }
                             },
-                            canOpenSignIn = wifi() != null && automaticSignIn(connectionStatus, connectedSsid),
+                            canOpenSignIn = wifiEnabled && wifi() != null,
+                            onSignIn = { openSignIn() },
                             onRentalCar = {
                                 startActivity(Intent(this@MainActivity, RentalCarBluetoothActivity::class.java))
                             },
@@ -800,7 +828,7 @@ class MainActivity : ComponentActivity() {
                         TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
                             Text(if (showDiagnostics) "Hide help" else "Connection help")
                         }
-                        if (joinFallback || pendingJoin != null) {
+                        if (joinFallback) {
                             TextButton(onClick = {
                                 pendingJoin = null
                                 joinStage = JoinStage.IDLE
