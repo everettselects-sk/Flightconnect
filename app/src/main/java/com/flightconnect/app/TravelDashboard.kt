@@ -39,6 +39,7 @@ fun TravelTileGrid(
     onConnect: () -> Unit,
     onAirplane: () -> Unit,
     portalLabel: String?,
+    portalEnabled: Boolean,
     onPortal: () -> Unit,
     onRentalCar: () -> Unit,
 ) {
@@ -60,7 +61,7 @@ fun TravelTileGrid(
             Column(verticalArrangement = Arrangement.spacedBy(TileGap)) {
                 Row(Modifier.height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(TileGap)) {
-                    DashboardTile("Connect Wi-Fi", subtitle, TileSymbol.WIFI,
+                    DashboardTile("Join Wi-Fi", subtitle, TileSymbol.WIFI,
                         Mint, joined, true, Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight), onConnect)
                     DashboardTile("Airplane Mode", if (airplaneOn) "On · Settings" else "Off · Settings",
                         TileSymbol.AIRPLANE, Lavender, airplaneOn, true,
@@ -69,8 +70,8 @@ fun TravelTileGrid(
                 Row(Modifier.height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(TileGap)) {
                     DashboardTile(portalLabel ?: "Wi-Fi sign-in",
-                        if (portalLabel != null) "Open sign-in" else "No network detected",
-                        TileSymbol.PORTAL, Lavender, true, portalLabel != null,
+                        if (portalEnabled) "Open login page" else "Join Wi-Fi first",
+                        TileSymbol.PORTAL, Lavender, true, portalEnabled,
                         Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight), onPortal, Lavender)
                     DashboardTile("Rental Car Bluetooth", "Find my car", TileSymbol.BLUETOOTH,
                         RentalBlue, true, true,

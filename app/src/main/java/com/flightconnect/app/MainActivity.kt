@@ -452,7 +452,7 @@ class MainActivity : ComponentActivity() {
                     pendingJoin = null
                     joinStage = JoinStage.IDLE
                     joinFallback = true
-                    "Android did not accept the automatic request (code ${connector.lastStatus}). Tap Connect Wi-Fi for network approval."
+                    "Android did not accept the automatic request (code ${connector.lastStatus}). Tap Join Wi-Fi for network approval."
                 } else {
                     joinStage = JoinStage.AUTOJOIN
                     joinDeadline = SystemClock.elapsedRealtime() + 30_000
@@ -661,7 +661,7 @@ class MainActivity : ComponentActivity() {
                             pendingJoin = null
                             joinStage = JoinStage.IDLE
                             joinFallback = true
-                            flowMessage = "Android has not joined $target. Tap Connect Wi-Fi for network approval. The airline sign-in link remains available below."
+                            flowMessage = "Android has not joined $target. Tap Join Wi-Fi for network approval. The airline sign-in link remains available below."
                         }
                     }
                     if (notificationConnect && (notificationSsid in discovered || notificationSsid == connectedSsid)) {
@@ -765,8 +765,8 @@ class MainActivity : ComponentActivity() {
                                     status = "Open Airplane mode from your phone’s Quick Settings."
                                 }
                             },
-                            portalLabel = providerName?.let { "Connect to $it" }
-                                ?: if (hasWifi) "Connect to this Wi-Fi" else null,
+                            portalLabel = providerName?.let { "Sign in to $it" },
+                            portalEnabled = airlineLink != null || hasWifi,
                             onPortal = {
                                 when {
                                     airlineLink != null -> {
@@ -777,7 +777,7 @@ class MainActivity : ComponentActivity() {
                                         status = openHotelSignIn()
                                         record(status)
                                     }
-                                    else -> connect()
+                                    else -> Unit
                                 }
                             },
                             onRentalCar = {

@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -67,13 +68,15 @@ class HomeFlowTest {
     }
 
     @Test fun homeShowsFourTilesInTwoRowsAndRealBuild() {
-        compose.onAllNodesWithText("Connect Wi-Fi").assertCountEquals(1)
+        compose.onAllNodesWithText("Join Wi-Fi").assertCountEquals(1)
         compose.onAllNodesWithText("Airplane Mode").assertCountEquals(1)
-        compose.onNodeWithText("TravelConnect 1.8 · Build 27").assertExists()
+        compose.onNodeWithText("TravelConnect 1.8 · Build 28").assertExists()
         compose.onNodeWithText("Rental Car Bluetooth").performScrollTo()
-        val wifi = compose.onNodeWithText("Connect Wi-Fi").getUnclippedBoundsInRoot()
+        val wifi = compose.onNodeWithText("Join Wi-Fi").getUnclippedBoundsInRoot()
         val airplane = compose.onNodeWithText("Airplane Mode").getUnclippedBoundsInRoot()
-        val portal = compose.onNodeWithText("Wi-Fi sign-in").getUnclippedBoundsInRoot()
+        val portalTile = compose.onNodeWithText("Wi-Fi sign-in")
+        portalTile.assertIsNotEnabled()
+        val portal = portalTile.getUnclippedBoundsInRoot()
         val car = compose.onNodeWithText("Rental Car Bluetooth").getUnclippedBoundsInRoot()
         assertEquals(wifi.top.value, airplane.top.value, 1f)
         assertEquals(portal.top.value, car.top.value, 1f)
@@ -84,7 +87,7 @@ class HomeFlowTest {
     }
 
     @Test fun rentalCarButtonOpensTheSeparateInAppScreen() {
-        val wifi = compose.onNodeWithText("Connect Wi-Fi").getUnclippedBoundsInRoot()
+        val wifi = compose.onNodeWithText("Join Wi-Fi").getUnclippedBoundsInRoot()
         val tile = compose.onNodeWithText("Rental Car Bluetooth").performScrollTo()
         val car = tile.getUnclippedBoundsInRoot()
         assertEquals(wifi.width.value, car.width.value, 1f)
@@ -96,7 +99,7 @@ class HomeFlowTest {
 
     @Test fun onlineWifiBoxStillOpensAlaskaPageInsteadOfStoppingAtAlreadyOnline() {
         compose.runOnIdle { joinedAlaska(WifiServiceStatus.ONLINE) }
-        compose.onNodeWithText("Connect Wi-Fi").performClick()
+        compose.onNodeWithText("Join Wi-Fi").performClick()
         val launched = shadowOf(compose.activity).nextStartedActivity
         assertEquals("https://alaskawifi.com", launched.dataString)
         assertNotEquals(Settings.ACTION_WIFI_SETTINGS, launched.action)
@@ -107,7 +110,7 @@ class HomeFlowTest {
             state("connectionStatus", WifiServiceStatus.DISCONNECTED)
             state("discovered", listOf("AlaskaWiFi.com"))
         }
-        compose.onNodeWithText("Connect to Alaska").performScrollTo().performClick()
+        compose.onNodeWithText("Sign in to Alaska").performScrollTo().performClick()
         assertEquals("https://alaskawifi.com", shadowOf(compose.activity).nextStartedActivity.dataString)
     }
 
@@ -116,7 +119,7 @@ class HomeFlowTest {
             state("connectionStatus", WifiServiceStatus.DISCONNECTED)
             state("discovered", listOf("DeltaWiFi.com"))
         }
-        compose.onNodeWithText("Connect to Delta").performScrollTo().performClick()
+        compose.onNodeWithText("Sign in to Delta").performScrollTo().performClick()
         assertEquals("https://deltawifi.com", shadowOf(compose.activity).nextStartedActivity.dataString)
     }
 
@@ -130,7 +133,7 @@ class HomeFlowTest {
             state("pendingJoin", "AlaskaWiFi.com")
             state("joinStage", JoinStage.AUTOJOIN)
         }
-        compose.onNodeWithText("Connect Wi-Fi").assertIsEnabled().performClick()
+        compose.onNodeWithText("Join Wi-Fi").assertIsEnabled().performClick()
         val request = shadowOf(compose.activity).nextStartedActivityForResult.intent
         assertEquals(Settings.ACTION_WIFI_ADD_NETWORKS, request.action)
     }
@@ -181,7 +184,7 @@ class HomeFlowTest {
             state("connectedSsid", "Westin Guest")
             state("discovered", listOf("DeltaWiFi.com"))
         }
-        compose.onNodeWithText("Connect to Westin").performScrollTo().performClick()
+        compose.onNodeWithText("Sign in to Westin").performScrollTo().performClick()
         val launched = shadowOf(compose.activity).nextStartedActivity
         assertEquals(HotelPortalActivity::class.java.name, launched.component!!.className)
         assertNotNull(launched.getParcelableExtra("wifi_network", Network::class.java))
