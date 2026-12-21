@@ -759,15 +759,28 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                         val airlineLink = manualPortal(connectionStatus, connectedSsid, discovered, pendingJoin)
-                        if (airlineLink != null) {
-                            TextButton(onClick = { status = openAirline(airlineLink); record(status) }) {
-                                Text("Open ${airlineLink.name} sign-in")
+                        val hasWifi = wifi() != null
+                        val providerSsid = normalizedSsid(connectedSsid)
+                            ?: if (hasWifi) null else normalizedSsid(pendingJoin ?: discovered.singleOrNull())
+                        val providerName = airlineLink?.name ?: detectHotel(providerSsid) ?: providerSsid
+                        if (providerName != null || hasWifi) {
+                            val label = providerName?.let { "Connect to $it" } ?: "Connect to this Wi-Fi"
+                            ProviderConnectButton(label) {
+                                when {
+                                    airlineLink != null -> {
+                                        status = openAirline(airlineLink)
+                                        record(status)
+                                    }
+                                    wifi() != null -> {
+                                        status = openHotelSignIn()
+                                        record(status)
+                                    }
+                                    else -> connect()
+                                }
                             }
-                            if (browserFailed) TextButton(onClick = {
+                            if (airlineLink != null && browserFailed) TextButton(onClick = {
                                 status = openAirline(airlineLink, chooseBrowser = true); record(status)
                             }) { Text("Choose browser") }
-                        } else if (wifi() != null) {
-                            TextButton(onClick = { status = openHotelSignIn(); record(status) }) { Text("Open Wi-Fi sign-in") }
                         }
                         TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
                             Text(if (showDiagnostics) "Hide help" else "Connection help")
