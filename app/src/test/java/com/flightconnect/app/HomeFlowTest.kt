@@ -68,7 +68,7 @@ class HomeFlowTest {
     @Test fun homeKeepsTwoBoxesAndShowsRealVersionAndBuild() {
         compose.onAllNodesWithText("Connect Wi-Fi").assertCountEquals(1)
         compose.onAllNodesWithText("Airplane Mode").assertCountEquals(1)
-        compose.onNodeWithText("TravelConnect 1.8 · Build 23").assertExists()
+        compose.onNodeWithText("TravelConnect 1.8 · Build 24").assertExists()
     }
 
     @Test fun onlineWifiBoxStillOpensAlaskaPageInsteadOfStoppingAtAlreadyOnline() {
