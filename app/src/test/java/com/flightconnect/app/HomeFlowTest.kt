@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -65,14 +66,30 @@ class HomeFlowTest {
         state("connectionStatus", status)
     }
 
-    @Test fun homeKeepsTwoBoxesAndShowsRealVersionAndBuild() {
+    @Test fun homeShowsFourTilesInTwoRowsAndRealBuild() {
         compose.onAllNodesWithText("Connect Wi-Fi").assertCountEquals(1)
         compose.onAllNodesWithText("Airplane Mode").assertCountEquals(1)
-        compose.onNodeWithText("TravelConnect 1.8 · Build 25").assertExists()
+        compose.onNodeWithText("TravelConnect 1.8 · Build 27").assertExists()
+        compose.onNodeWithText("Rental Car Bluetooth").performScrollTo()
+        val wifi = compose.onNodeWithText("Connect Wi-Fi").getUnclippedBoundsInRoot()
+        val airplane = compose.onNodeWithText("Airplane Mode").getUnclippedBoundsInRoot()
+        val portal = compose.onNodeWithText("Wi-Fi sign-in").getUnclippedBoundsInRoot()
+        val car = compose.onNodeWithText("Rental Car Bluetooth").getUnclippedBoundsInRoot()
+        assertEquals(wifi.top.value, airplane.top.value, 1f)
+        assertEquals(portal.top.value, car.top.value, 1f)
+        assertEquals(wifi.left.value, portal.left.value, 1f)
+        assertEquals(airplane.left.value, car.left.value, 1f)
+        assertTrue(portal.top > wifi.top)
+        assertTrue(airplane.left > wifi.left)
     }
 
     @Test fun rentalCarButtonOpensTheSeparateInAppScreen() {
-        compose.onNodeWithText("Rental Car Bluetooth").performScrollTo().performClick()
+        val wifi = compose.onNodeWithText("Connect Wi-Fi").getUnclippedBoundsInRoot()
+        val tile = compose.onNodeWithText("Rental Car Bluetooth").performScrollTo()
+        val car = tile.getUnclippedBoundsInRoot()
+        assertEquals(wifi.width.value, car.width.value, 1f)
+        assertEquals(car.width.value, car.height.value, 1f)
+        tile.performClick()
         val launched = shadowOf(compose.activity).nextStartedActivity
         assertEquals(RentalCarBluetoothActivity::class.java.name, launched.component?.className)
     }

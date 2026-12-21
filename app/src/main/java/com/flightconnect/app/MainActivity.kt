@@ -744,6 +744,14 @@ class MainActivity : ComponentActivity() {
                                         MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
+                        val hasWifi = wifi() != null
+                        val providerSsid = normalizedSsid(connectedSsid)
+                            ?: if (hasWifi) null else normalizedSsid(pendingJoin ?: discovered.singleOrNull())
+                        // The identified network takes precedence over another provider in the scan.
+                        val airlineLink = detectAirline(providerSsid)
+                            ?: if (providerSsid == null && !hasWifi)
+                                manualPortal(connectionStatus, connectedSsid, discovered, pendingJoin) else null
+                        val providerName = airlineLink?.name ?: detectHotel(providerSsid) ?: providerSsid
                         TravelTileGrid(
                             status = connectionStatus,
                             airplaneOn = airplaneModeOn,
@@ -757,18 +765,9 @@ class MainActivity : ComponentActivity() {
                                     status = "Open Airplane mode from your phone’s Quick Settings."
                                 }
                             },
-                        )
-                        val hasWifi = wifi() != null
-                        val providerSsid = normalizedSsid(connectedSsid)
-                            ?: if (hasWifi) null else normalizedSsid(pendingJoin ?: discovered.singleOrNull())
-                        // The identified network takes precedence over another provider in the scan.
-                        val airlineLink = detectAirline(providerSsid)
-                            ?: if (providerSsid == null && !hasWifi)
-                                manualPortal(connectionStatus, connectedSsid, discovered, pendingJoin) else null
-                        val providerName = airlineLink?.name ?: detectHotel(providerSsid) ?: providerSsid
-                        if (providerName != null || hasWifi) {
-                            val label = providerName?.let { "Connect to $it" } ?: "Connect to this Wi-Fi"
-                            ProviderConnectButton(label) {
+                            portalLabel = providerName?.let { "Connect to $it" }
+                                ?: if (hasWifi) "Connect to this Wi-Fi" else null,
+                            onPortal = {
                                 when {
                                     airlineLink != null -> {
                                         status = openAirline(airlineLink)
@@ -780,15 +779,14 @@ class MainActivity : ComponentActivity() {
                                     }
                                     else -> connect()
                                 }
-                            }
-                            if (airlineLink != null && browserFailed) TextButton(onClick = {
-                                status = openAirline(airlineLink, chooseBrowser = true); record(status)
-                            }) { Text("Choose browser") }
-                        }
-                        OutlinedButton(
-                            onClick = { startActivity(Intent(this@MainActivity, RentalCarBluetoothActivity::class.java)) },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) { Text("Rental Car Bluetooth") }
+                            },
+                            onRentalCar = {
+                                startActivity(Intent(this@MainActivity, RentalCarBluetoothActivity::class.java))
+                            },
+                        )
+                        if (airlineLink != null && browserFailed) TextButton(onClick = {
+                            status = openAirline(airlineLink, chooseBrowser = true); record(status)
+                        }) { Text("Choose browser") }
                         TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
                             Text(if (showDiagnostics) "Hide help" else "Connection help")
                         }
