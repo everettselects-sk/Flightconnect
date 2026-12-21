@@ -156,6 +156,7 @@ class HomeFlowTest {
             @Suppress("UNCHECKED_CAST") val tracker = trackerField.get(monitor) as WifiConnectionTracker<Network>
             tracker.capabilities(org.robolectric.shadows.ShadowNetwork.newInstance(123), WifiObservation(false, true, "Westin Guest"))
             state("connectedSsid", "Westin Guest")
+            state("discovered", listOf("DeltaWiFi.com"))
         }
         compose.onNodeWithText("Connect to Westin").performScrollTo().performClick()
         val launched = shadowOf(compose.activity).nextStartedActivity
